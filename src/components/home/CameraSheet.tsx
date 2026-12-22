@@ -15,13 +15,43 @@ export function CameraSheet({ onClose }: { onClose(): void }) {
   const showToast = useStore((s) => s.showToast);
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  // Some desktop webcams deliver vertically flipped frames (no EXIF exists for
+  // raw getUserMedia). We detect that with the face landmarker and correct the
+  // preview and the capture the same way, so the saved photo is upright.
+  const orientationRef = useRef<Promise<boolean>>(Promise.resolve(false));
+  const [inverted, setInverted] = useState(false);
   const [facing, setFacing] = useState<Facing>('user');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
+    /** Best-effort: resolve true when the raw feed shows an upside-down face. */
+    const checkOrientation = async (): Promise<boolean> => {
+      const video = videoRef.current;
+      if (!video || !video.videoWidth) return false;
+      try {
+        const { loadFaceLandmarker } = await import('../../lib/face/faceLandmarker');
+        const landmarker = await loadFaceLandmarker();
+        const canvas = document.createElement('canvas');
+        const scale = Math.min(1, 480 / Math.max(video.videoWidth, video.videoHeight));
+        canvas.width = Math.max(32, Math.round(video.videoWidth * scale));
+        canvas.height = Math.max(32, Math.round(video.videoHeight * scale));
+        const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const lms = landmarker.detect(canvas).faceLandmarks?.[0];
+        if (!lms || lms.length === 0) return false;
+        // Eyes (upper/lower lids) vs inner lips in y-down coords: an upright
+        // face has eyes above the mouth.
+        const eyeY = (lms[159].y + lms[145].y + lms[386].y + lms[374].y) / 4;
+        const mouthY = (lms[13].y + lms[14].y) / 2;
+        return eyeY > mouthY;
+      } catch {
+        return false;
+      }
+    };
     const start = async () => {
+      setInverted(false);
       try {
         streamRef.current?.getTracks().forEach((t) => t.stop());
         const stream = await navigator.mediaDevices.getUserMedia({
@@ -36,6 +66,10 @@ export function CameraSheet({ onClose }: { onClose(): void }) {
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
           await videoRef.current.play().catch(() => {});
+          orientationRef.current = checkOrientation().then((inv) => {
+            if (!cancelled) setInverted(inv);
+            return inv;
+          });
         }
       } catch {
         if (!cancelled) setError('Camera unavailable — check permission and try again.');
@@ -49,10 +83,16 @@ export function CameraSheet({ onClose }: { onClose(): void }) {
     };
   }, [facing]);
 
-  const capture = () => {
+  const capture = async () => {
     const video = videoRef.current;
     if (!video || busy || !video.videoWidth) return;
     setBusy(true);
+    // Wait briefly for orientation detection (slow first model download must
+    // not hang the shutter), then honor the result.
+    const invertedNow = await Promise.race([
+      orientationRef.current.catch(() => false),
+      new Promise<boolean>((r) => setTimeout(() => r(false), 2500)),
+    ]);
     try {
       const canvas = document.createElement('canvas');
       canvas.width = video.videoWidth;
@@ -62,6 +102,10 @@ export function CameraSheet({ onClose }: { onClose(): void }) {
       if (facing === 'user') {
         ctx.translate(canvas.width, 0);
         ctx.scale(-1, 1);
+      }
+      if (invertedNow) {
+        ctx.translate(0, canvas.height);
+        ctx.scale(1, -1);
       }
       ctx.drawImage(video, 0, 0);
       void createImageBitmap(canvas).then((bmp) => {
@@ -86,7 +130,13 @@ export function CameraSheet({ onClose }: { onClose(): void }) {
         <>
           <video
             ref={videoRef}
-            className={`camera-sheet__video${facing === 'user' ? ' camera-sheet__video--front' : ''}`}
+            className={[
+              'camera-sheet__video',
+              facing === 'user' ? 'camera-sheet__video--front' : '',
+              inverted ? 'camera-sheet__video--inverted' : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
             playsInline
             muted
             autoPlay

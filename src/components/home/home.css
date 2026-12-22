@@ -105,6 +105,16 @@
   transform: scaleX(-1);
 }
 
+/* Upside-down feed (webcam quirk): vertical-flip the preview to match the
+   corrected capture; combined with the front mirror that's a 180° turn. */
+.camera-sheet__video--inverted {
+  transform: scaleY(-1);
+}
+
+.camera-sheet__video--front.camera-sheet__video--inverted {
+  transform: scale(-1, -1);
+}
+
 .camera-sheet__error {
   flex: 1;
   display: flex;
