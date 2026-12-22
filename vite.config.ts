@@ -26,6 +26,7 @@ export default defineConfig({
       injectRegister: 'auto',
       includeAssets: ['favicon.png', 'icons/apple-touch-icon.png'],
       manifest: {
+        id: './',
         name: 'Beautify — Photo Editor',
         short_name: 'Beautify',
         description:
@@ -33,9 +34,25 @@ export default defineConfig({
         start_url: '.',
         scope: '.',
         display: 'standalone',
+        // minimal-ui fallback for odd display modes (small Android
+        // browsers, some desktop installs).
+        display_override: ['standalone', 'minimal-ui'],
         orientation: 'any',
         background_color: '#0F1115',
         theme_color: '#0F1115',
+        lang: 'en',
+        dir: 'ltr',
+        categories: ['photo', 'graphics', 'utilities'],
+        prefer_related_applications: false,
+        shortcuts: [
+          {
+            name: 'Take a photo',
+            short_name: 'Camera',
+            description: 'Open the camera capture sheet',
+            url: './?action=camera',
+            icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }],
+          },
+        ],
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },

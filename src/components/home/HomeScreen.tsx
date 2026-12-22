@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
 import { CameraSheet } from './CameraSheet';
 import './home.css';
@@ -8,6 +8,16 @@ export function HomeScreen() {
   const status = useStore((s) => s.status);
   const inputRef = useRef<HTMLInputElement>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
+
+  // App-shortcut / manifest deep link: ./?action=camera opens straight into
+  // the capture sheet. The param is stripped so a reload doesn't reopen it.
+  useEffect(() => {
+    const action = new URLSearchParams(window.location.search).get('action');
+    if (action === 'camera') {
+      setCameraOpen(true);
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+  }, []);
 
   const pick = (files: FileList | null) => {
     const f = files?.[0];

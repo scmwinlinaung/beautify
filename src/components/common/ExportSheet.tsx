@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useStore } from '../../state/store';
 import { cropPixelDims } from '../../lib/params';
 import { exportImage, type ExportFormat } from '../../lib/image/export';
@@ -18,6 +18,16 @@ export function ExportSheet() {
   const [format, setFormat] = useState<ExportFormat>('jpeg');
   const [busy, setBusy] = useState(false);
 
+  // Escape closes the sheet (desktop); never while a save is in flight.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !busy) setExportOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, busy, setExportOpen]);
+
   if (!open) return null;
   const dims = cropPixelDims(state, width, height);
   const outW = Math.round(dims.w);
@@ -35,7 +45,13 @@ export function ExportSheet() {
   };
 
   return (
-    <div className="sheet-overlay" onClick={() => !busy && setExportOpen(false)}>
+    <div
+      className="sheet-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Save photo"
+      onClick={() => !busy && setExportOpen(false)}
+    >
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet__head">
           <span className="sheet__title">Save photo</span>

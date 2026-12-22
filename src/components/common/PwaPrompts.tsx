@@ -1,14 +1,31 @@
 import { useEffect, useRef, useState } from 'react';
 import { registerSW } from 'virtual:pwa-register';
 
+const IOS_HINT_KEY = 'beautify.iosInstallHintDismissed';
+
+/** iOS Safari (no beforeinstallprompt) running in the browser tab. */
+function isIosTab() {
+  if (!/iP(hone|ad|od)/.test(navigator.userAgent)) return false;
+  const standalone =
+    // iOS Safari
+    (navigator as Navigator & { standalone?: boolean }).standalone === true ||
+    // Desktop browsers / Android
+    window.matchMedia('(display-mode: standalone)').matches ||
+    // Flutter wrapper
+    (window as Window & { flutter_inappwebview?: unknown }).flutter_inappwebview != null;
+  return !standalone;
+}
+
 /**
- * Two installable-app affordances:
- *  - Install banner via the browser's beforeinstallprompt (Android/desktop
- *    Chrome; iOS shows no event, where users install via Share → Add to Home).
+ * Install/app affordances across platforms:
+ *  - Install banner via beforeinstallprompt (Android + desktop Chromium).
+ *  - iOS Safari gets a one-time "Share → Add to Home Screen" hint instead
+ *    (it fires no install event), dismissible via localStorage.
  *  - Update banner when a new service worker is waiting (registerType 'prompt').
  */
 export function PwaPrompts() {
   const [installEvent, setInstallEvent] = useState<Event | null>(null);
+  const [iosHint, setIosHint] = useState(false);
   const [updateReady, setUpdateReady] = useState(false);
   const [updating, setUpdating] = useState(false);
   const updateFn = useRef<(() => Promise<void>) | null>(null);
@@ -19,6 +36,8 @@ export function PwaPrompts() {
       setInstallEvent(e);
     };
     window.addEventListener('beforeinstallprompt', onPrompt);
+    // iOS never fires the event — show the manual-install hint once.
+    if (isIosTab() && localStorage.getItem(IOS_HINT_KEY) !== '1') setIosHint(true);
     return () => window.removeEventListener('beforeinstallprompt', onPrompt);
   }, []);
 
@@ -31,7 +50,16 @@ export function PwaPrompts() {
     });
   }, []);
 
-  if (!installEvent && !updateReady) return null;
+  if (!installEvent && !updateReady && !iosHint) return null;
+
+  const dismissIosHint = () => {
+    setIosHint(false);
+    try {
+      localStorage.setItem(IOS_HINT_KEY, '1');
+    } catch {
+      // Private mode: banner just returns next visit.
+    }
+  };
 
   return (
     <div className="pwa-prompts">
@@ -61,6 +89,14 @@ export function PwaPrompts() {
             }}
           >
             Install
+          </button>
+        </div>
+      )}
+      {iosHint && (
+        <div className="pwa-prompts__item">
+          <span>Add to Home Screen (Share menu) for full-screen + offline.</span>
+          <button className="pwa-prompts__btn" onClick={dismissIosHint}>
+            Got it
           </button>
         </div>
       )}

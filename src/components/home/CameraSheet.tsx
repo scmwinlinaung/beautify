@@ -74,7 +74,7 @@ export function CameraSheet({ onClose }: { onClose(): void }) {
   };
 
   return (
-    <div className="camera-sheet">
+    <div className="camera-sheet" role="dialog" aria-modal="true" aria-label="Camera">
       {error ? (
         <div className="camera-sheet__error">
           <p>{error}</p>

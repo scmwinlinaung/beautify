@@ -660,6 +660,13 @@
   padding: 6px 8px calc(var(--safe-bottom) + 8px);
   border-top: 1px solid var(--border);
   background: var(--bg-elev);
+  /* Safety valve for very narrow foldables (≤300px): scroll instead of clip. */
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tool-dock::-webkit-scrollbar {
+  display: none;
 }
 
 .tool-dock__btn {
@@ -685,14 +692,60 @@
 /* ---- tablets / desktop (iPad + all-platform support) ---- */
 
 /* Wide portrait (iPad portrait, tall desktop windows): keep phone-scale
-   panels centered instead of stretching across the screen. */
-@media (min-width: 768px) and (orientation: portrait) {
+   panels centered instead of stretching across the screen. Same for the
+   landscape band below desktop width (large phones, small tablets). */
+@media (min-width: 768px) and (orientation: portrait),
+  (min-width: 700px) and (orientation: landscape) and (max-width: 1023.98px) {
   .topbar,
   .option-panel,
   .tool-dock {
     width: 100%;
     max-width: 640px;
     margin: 0 auto;
+  }
+}
+
+/* Very narrow phones / foldable cover screens: compact the dock so all
+   six tools stay visible. */
+@media (max-width: 360px) {
+  .tool-dock__btn {
+    min-width: 46px;
+    font-size: 10px;
+  }
+}
+
+/* Desktop pointer polish + a centered dialog instead of a bottom sheet. */
+@media (min-width: 768px) {
+  .sheet-overlay {
+    align-items: center;
+  }
+
+  .sheet {
+    max-width: 560px;
+    border-radius: 18px;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .icon-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  .tool-dock__btn:hover {
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text);
+  }
+
+  .chip:hover:not(.is-active) {
+    color: var(--text);
+  }
+
+  .filters-tool__item:hover .filters-tool__thumb {
+    border-color: rgba(255, 255, 255, 0.25);
+  }
+
+  .crop-overlay__handle:hover::after {
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.25);
   }
 }
 

@@ -77,7 +77,7 @@
 }
 
 .home__note {
-  color: var(--text-faint);
+  color: var(--text-dim);
   font-size: 12.5px;
   margin-top: 18px;
 }
@@ -163,5 +163,9 @@
 
   .home__cta {
     min-width: 260px;
+  }
+
+  .home__camera-btn:hover {
+    background: rgba(255, 255, 255, 0.06);
   }
 }

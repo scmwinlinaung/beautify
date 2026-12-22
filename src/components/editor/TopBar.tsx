@@ -17,6 +17,7 @@ export function TopBar() {
       <button
         className="icon-btn"
         aria-label="Close editor"
+        title="Close"
         onClick={() => {
           hapticTap();
           closeDocument();
@@ -25,15 +26,28 @@ export function TopBar() {
         <Icon name="close" />
       </button>
       <div className="topbar__spacer" />
-      <button className="icon-btn" aria-label="Undo" disabled={!canUndo} onClick={undo}>
+      <button
+        className="icon-btn"
+        aria-label="Undo"
+        title="Undo"
+        disabled={!canUndo}
+        onClick={undo}
+      >
         <Icon name="undo" />
       </button>
-      <button className="icon-btn" aria-label="Redo" disabled={!canRedo} onClick={redo}>
+      <button
+        className="icon-btn"
+        aria-label="Redo"
+        title="Redo"
+        disabled={!canRedo}
+        onClick={redo}
+      >
         <Icon name="redo" />
       </button>
       <button
         className={`icon-btn${compareHold ? ' is-active' : ''}`}
         aria-label="Press and hold to compare with original"
+        title="Hold to compare with original"
         onPointerDown={() => setCompareHold(true)}
         onPointerUp={() => setCompareHold(false)}
         onPointerCancel={() => setCompareHold(false)}
@@ -44,6 +58,7 @@ export function TopBar() {
       <button
         className="icon-btn topbar__save"
         aria-label="Save"
+        title="Save photo"
         onClick={() => {
           hapticTap();
           setExportOpen(true);
