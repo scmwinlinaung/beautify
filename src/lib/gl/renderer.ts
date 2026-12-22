@@ -179,7 +179,21 @@ export class Renderer {
     this.srcW = bitmap.width;
     this.srcH = bitmap.height;
     this.sourceTex = this.makeTex();
-    g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, g.RGBA, g.UNSIGNED_BYTE, bitmap);
+    // UNPACK_FLIP_Y_WEBGL (set in the constructor) is IGNORED for ImageBitmap
+    // sources per spec — canvas/mask uploads honor it, so the source must be
+    // flipped explicitly to match the pipeline's v=0-at-bottom convention.
+    void createImageBitmap(bitmap, { imageOrientation: 'flipY' })
+      .catch(() => bitmap)
+      .then((flipped) => {
+        if (this.disposed || this.lost) {
+          if (flipped !== bitmap) flipped.close();
+          return;
+        }
+        g.bindTexture(g.TEXTURE_2D, this.sourceTex);
+        g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, g.RGBA, g.UNSIGNED_BYTE, flipped);
+        if (flipped !== bitmap) flipped.close();
+        this.requestRender();
+      });
     this.requestRender();
   }
 
@@ -219,8 +233,16 @@ export class Renderer {
   uploadSegMask(data: Float32Array, w: number, h: number) {
     const g = this.gl;
     this.segMaskData = { data, w, h };
+    // ArrayBufferView uploads ignore UNPACK_FLIP_Y_WEBGL, but MediaPipe rows
+    // run top-down while the texture convention is v=0-at-bottom — flip rows.
     const bytes = new Uint8Array(data.length);
-    for (let i = 0; i < data.length; i++) bytes[i] = Math.max(0, Math.min(255, data[i] * 255));
+    for (let y = 0; y < h; y++) {
+      const srcRow = y * w;
+      const dstRow = (h - 1 - y) * w;
+      for (let x = 0; x < w; x++) {
+        bytes[dstRow + x] = Math.max(0, Math.min(255, data[srcRow + x] * 255));
+      }
+    }
     if (!this.segMaskTex) this.segMaskTex = this.makeTex();
     g.bindTexture(g.TEXTURE_2D, this.segMaskTex);
     g.texImage2D(g.TEXTURE_2D, 0, g.R8, w, h, 0, g.RED, g.UNSIGNED_BYTE, bytes);

@@ -27,6 +27,21 @@ export function HomeScreen() {
     }
   }, []);
 
+  // Diagnostics hook: ?diag=<same-origin url> pushes a fetched file through
+  // the real import path (simulator / headless testing of the editor).
+  useEffect(() => {
+    const url = new URLSearchParams(window.location.search).get('diag');
+    if (!url) return;
+    void (async () => {
+      try {
+        const blob = await (await fetch(url)).blob();
+        await importFile(new File([blob], 'diag.jpg', { type: blob.type || 'image/jpeg' }));
+      } catch {
+        showToast('Diag import failed.', 'error');
+      }
+    })();
+  }, [importFile, showToast]);
+
   const pick = (files: FileList | null) => {
     const f = files?.[0];
     if (!f) return;
