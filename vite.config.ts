@@ -24,7 +24,7 @@ export default defineConfig({
       strategies: 'generateSW',
       registerType: 'prompt',
       injectRegister: 'auto',
-      includeAssets: ['favicon.svg', 'icons/apple-touch-icon.png'],
+      includeAssets: ['favicon.png', 'icons/apple-touch-icon.png'],
       manifest: {
         name: 'Beautify — Photo Editor',
         short_name: 'Beautify',
@@ -33,7 +33,7 @@ export default defineConfig({
         start_url: '.',
         scope: '.',
         display: 'standalone',
-        orientation: 'portrait',
+        orientation: 'any',
         background_color: '#0F1115',
         theme_color: '#0F1115',
         icons: [

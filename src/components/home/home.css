@@ -58,8 +58,110 @@
   min-width: 220px;
 }
 
+.home__camera-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font-size: 14.5px;
+  font-weight: 500;
+  padding: 12px 24px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  margin-top: 12px;
+  min-width: 220px;
+}
+
+.home__camera-btn:active {
+  background: rgba(255, 255, 255, 0.06);
+}
+
 .home__note {
   color: var(--text-faint);
   font-size: 12.5px;
   margin-top: 18px;
+}
+
+/* ---- camera sheet ---- */
+
+.camera-sheet {
+  position: fixed;
+  inset: 0;
+  background: #000;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  animation: fade-in 0.15s ease-out;
+}
+
+.camera-sheet__video {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  object-fit: cover;
+}
+
+.camera-sheet__video--front {
+  transform: scaleX(-1);
+}
+
+.camera-sheet__error {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--text-dim);
+  font-size: 14px;
+  text-align: center;
+  padding: 32px;
+}
+
+.camera-sheet__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding: 14px 24px calc(var(--safe-bottom) + 18px);
+}
+
+.camera-sheet__shutter {
+  appearance: none;
+  border: 3px solid #fff;
+  background: transparent;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  cursor: pointer;
+  padding: 0;
+  position: relative;
+}
+
+.camera-sheet__shutter::after {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.1s;
+}
+
+.camera-sheet__shutter:active::after {
+  transform: scale(0.85);
+}
+
+.camera-sheet__shutter:disabled {
+  opacity: 0.5;
+}
+
+/* ---- tablets / desktop ---- */
+
+@media (min-width: 768px) {
+  .home__body {
+    max-width: 480px;
+  }
+
+  .home__cta {
+    min-width: 260px;
+  }
 }

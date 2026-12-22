@@ -4,7 +4,7 @@
 // Made of control-point translation warps (face slim) + radial magnify warps (eyes).
 // Falloff distances are computed in "square" space (sq.x = uv.x * u_aspect) so
 // that radii are circular on screen; u_delta/u_radius/u_eyeR are sq units.
-#define MAX_CTRL 24
+#define MAX_CTRL 40
 uniform int u_count;
 uniform vec2 u_src[MAX_CTRL];
 uniform vec2 u_delta[MAX_CTRL];

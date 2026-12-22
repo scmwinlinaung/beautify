@@ -2,6 +2,7 @@ import { useStore } from '../../state/store';
 import { rendererRef } from '../../hooks/useEditorRenderer';
 import { cropPixelDims } from '../params';
 import { getFilterRecipe } from '../filters';
+import { getEffectRecipe } from '../effects';
 import { getBackground } from '../backgrounds';
 
 export type ExportFormat = 'jpeg' | 'png';
@@ -26,6 +27,7 @@ export async function exportImage(format: ExportFormat): Promise<'shared' | 'dow
     {
       state,
       filterRecipe: getFilterRecipe(state.filter.id),
+      effectRecipe: getEffectRecipe(state.effects.id),
       background: getBackground(state.cutout.backgroundId),
     },
     outW,
@@ -42,6 +44,27 @@ export async function exportImage(format: ExportFormat): Promise<'shared' | 'dow
 
   const ext = format === 'jpeg' ? 'jpg' : 'png';
   const file = new File([blob], `beautify-${Date.now()}.${ext}`, { type: FORMAT_MIME[format] });
+
+  // Native wrapper (Flutter WebView): hand the bytes to the app over the
+  // JS bridge — it opens the native share sheet (Save to Photos etc.).
+  // blob: URLs don't survive the native download path, so this must come
+  // before the web fallbacks.
+  const bridge = (window as Window & { flutter_inappwebview?: { callHandler?: (name: string, ...args: unknown[]) => Promise<unknown> } }).flutter_inappwebview;
+  if (typeof bridge?.callHandler === 'function') {
+    try {
+      const buf = new Uint8Array(await blob.arrayBuffer());
+      let bin = '';
+      for (let i = 0; i < buf.length; i += 0x8000) {
+        bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+      }
+      await bridge.callHandler('saveFile', file.name, FORMAT_MIME[format], btoa(bin));
+      showToast('Sent to device', 'info');
+      return 'shared';
+    } catch {
+      // Bridge rejected (e.g. user closed the share sheet) — fall through
+      // to the web paths below.
+    }
+  }
 
   // Share sheet where available (iOS/Android), plain download otherwise.
   if (navigator.canShare?.({ files: [file] })) {

@@ -22,6 +22,15 @@ const MODELS = [
       'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite',
     ],
   },
+  {
+    // Multiclass selfie segmentation (skin/hair/clothes) — powers the
+    // AI skin mask for Face Retouch. Apache-2.0.
+    file: 'selfie_multiclass_256x256.tflite',
+    urls: [
+      'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite',
+      'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite',
+    ],
+  },
 ];
 
 async function fetchToFile(urls, dest) {

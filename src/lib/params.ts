@@ -1,5 +1,6 @@
 import type { EditState, Rotation } from '../state/types';
 import type { FilterRecipe } from './filters';
+import type { EffectRecipe } from './effects';
 import type { BackgroundDef } from './backgrounds';
 
 export function rotationIndex(r: Rotation): number {
@@ -63,8 +64,16 @@ export function getCompositeUniforms(
   background: BackgroundDef | null,
   compare: number,
   hasSegMask: boolean,
+  effect: EffectRecipe | null,
 ): Uniforms {
-  const bg = state.cutout.enabled && background && hasSegMask ? background : null;
+  const cut = state.cutout;
+  const bg = cut.enabled && background && hasSegMask ? background : null;
+  // Blur mode: cutout pipeline active, no replacement background chosen.
+  const blurBg = cut.enabled && !background && hasSegMask && cut.blur > 0;
+
+  const fxT = Math.max(0, Math.min(1, state.effects.intensity / 100));
+  const leak = effect?.leak;
+
   return {
     u_crop: [state.crop.x, state.crop.y, state.crop.w, state.crop.h],
     u_rot: rotationIndex(state.rotation),
@@ -72,8 +81,15 @@ export function getCompositeUniforms(
     u_flipV: state.flipV ? 1 : 0,
     u_compare: compare,
     u_hasCutout: bg ? 1 : 0,
+    u_blurBg: blurBg ? 1 : 0,
     u_bg1: bg ? bg.col1 : [0, 0, 0],
     u_bg2: bg ? (bg.col2 ?? bg.col1) : [0, 0, 0],
     u_bgGradient: bg?.kind === 'gradient' ? 1 : 0,
+    u_grain: (effect?.grain ?? 0) * fxT,
+    u_leakColor: leak ? leak.color : [0, 0, 0],
+    u_leakDir: leak ? leak.dir : [0, 0],
+    u_leakAmt: (leak ? 0.4 : 0) * fxT,
+    u_fadeFx: (effect?.fade ?? 0) * fxT,
+    u_bloomAmt: (effect?.bloom ?? 0) * 0.85 * fxT,
   };
 }

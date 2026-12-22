@@ -26,12 +26,27 @@ export interface FilterState {
   intensity: number;
 }
 
+export interface EffectState {
+  id: string | null;
+  /** 0..100 */
+  intensity: number;
+}
+
 export interface RetouchState {
   /** 0..100 each */
   smoothing: number;
   faceBrightness: number;
   eyeSize: number;
   slim: number;
+  /** Face reshape */
+  jaw: number;
+  cheek: number;
+  nose: number;
+  mouthWidth: number;
+  forehead: number;
+  /** Detail fixes */
+  teeth: number;
+  darkCircle: number;
 }
 
 export interface CutoutState {
@@ -39,6 +54,8 @@ export interface CutoutState {
   backgroundId: string | null;
   /** 0..100 */
   feather: number;
+  /** Portrait background blur strength 0..100 (blur mode when backgroundId is null). */
+  blur: number;
 }
 
 export interface EditState {
@@ -48,6 +65,7 @@ export interface EditState {
   flipV: boolean;
   adjustments: Adjustments;
   filter: FilterState;
+  effects: EffectState;
   retouch: RetouchState;
   cutout: CutoutState;
 }
@@ -69,6 +87,13 @@ export const NEUTRAL_RETOUCH: RetouchState = {
   faceBrightness: 0,
   eyeSize: 0,
   slim: 0,
+  jaw: 0,
+  cheek: 0,
+  nose: 0,
+  mouthWidth: 0,
+  forehead: 0,
+  teeth: 0,
+  darkCircle: 0,
 };
 
 export const DEFAULT_EDIT_STATE: EditState = {
@@ -78,10 +103,11 @@ export const DEFAULT_EDIT_STATE: EditState = {
   flipV: false,
   adjustments: { ...NEUTRAL_ADJUSTMENTS },
   filter: { id: null, intensity: 100 },
+  effects: { id: null, intensity: 100 },
   retouch: { ...NEUTRAL_RETOUCH },
-  cutout: { enabled: false, backgroundId: null, feather: 30 },
+  cutout: { enabled: false, backgroundId: null, feather: 30, blur: 50 },
 };
 
-export type ToolId = 'adjust' | 'filters' | 'crop' | 'retouch' | 'cutout';
+export type ToolId = 'adjust' | 'filters' | 'effects' | 'crop' | 'retouch' | 'cutout';
 
 export type ModelLoadState = 'idle' | 'downloading' | 'loading' | 'ready' | 'error';

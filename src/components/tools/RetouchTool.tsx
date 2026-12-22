@@ -1,6 +1,36 @@
+import { useState } from 'react';
 import { useStore } from '../../state/store';
 import { Slider } from '../editor/Slider';
 import type { RetouchState } from '../../state/types';
+import { hapticTick } from '../../lib/haptics';
+
+type Tab = 'face' | 'details' | 'skin';
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'face', label: 'Face' },
+  { id: 'details', label: 'Details' },
+  { id: 'skin', label: 'Skin' },
+];
+
+const SLIDERS: Record<Tab, { key: keyof RetouchState; label: string }[]> = {
+  face: [
+    { key: 'slim', label: 'Slim' },
+    { key: 'jaw', label: 'Jaw' },
+    { key: 'cheek', label: 'Cheekbones' },
+    { key: 'forehead', label: 'Forehead' },
+    { key: 'nose', label: 'Nose width' },
+    { key: 'mouthWidth', label: 'Mouth width' },
+  ],
+  details: [
+    { key: 'eyeSize', label: 'Eye size' },
+    { key: 'teeth', label: 'Teeth whiten' },
+    { key: 'darkCircle', label: 'Dark circles' },
+  ],
+  skin: [
+    { key: 'smoothing', label: 'Smoothing' },
+    { key: 'faceBrightness', label: 'Face brightness' },
+  ],
+};
 
 export function RetouchTool() {
   const faceModel = useStore((s) => s.faceModel);
@@ -10,6 +40,7 @@ export function RetouchTool() {
   const setEditDirect = useStore((s) => s.setEditDirect);
   const beginEdit = useStore((s) => s.beginEdit);
   const endEdit = useStore((s) => s.endEdit);
+  const [tab, setTab] = useState<Tab>('face');
 
   const hasFace = faceDetected === true;
   const loading = faceModel === 'idle' || faceModel === 'loading';
@@ -57,42 +88,32 @@ export function RetouchTool() {
 
   return (
     <div className="retouch-tool">
-      <Slider
-        label="Smoothing"
-        min={0}
-        max={100}
-        value={retouch.smoothing}
-        onChange={setRetouch('smoothing')}
-        onGestureStart={beginEdit}
-        onGestureEnd={endEdit}
-      />
-      <Slider
-        label="Face brightness"
-        min={0}
-        max={100}
-        value={retouch.faceBrightness}
-        onChange={setRetouch('faceBrightness')}
-        onGestureStart={beginEdit}
-        onGestureEnd={endEdit}
-      />
-      <Slider
-        label="Slim"
-        min={0}
-        max={100}
-        value={retouch.slim}
-        onChange={setRetouch('slim')}
-        onGestureStart={beginEdit}
-        onGestureEnd={endEdit}
-      />
-      <Slider
-        label="Eye size"
-        min={0}
-        max={100}
-        value={retouch.eyeSize}
-        onChange={setRetouch('eyeSize')}
-        onGestureStart={beginEdit}
-        onGestureEnd={endEdit}
-      />
+      <div className="retouch-tool__tabs">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            className={`chip${tab === t.id ? ' is-active' : ''}`}
+            onClick={() => {
+              hapticTick();
+              setTab(t.id);
+            }}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {SLIDERS[tab].map((s) => (
+        <Slider
+          key={s.key}
+          label={s.label}
+          min={0}
+          max={100}
+          value={retouch[s.key]}
+          onChange={setRetouch(s.key)}
+          onGestureStart={beginEdit}
+          onGestureEnd={endEdit}
+        />
+      ))}
     </div>
   );
 }

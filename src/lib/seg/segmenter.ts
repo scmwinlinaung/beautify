@@ -37,23 +37,18 @@ export interface RawSegMask {
   h: number;
 }
 
-/**
- * Segments the person in the crop region (unrotated, ≤512px) and immediately
- * copies the confidence mask out — MPMask is invalidated on the next segment()
- * call, so nothing beyond this copy may touch it.
- */
-export async function segmentCrop(
+/** Draws the crop region (unrotated) into a fresh ≤maxDim canvas. */
+export function cropCanvas(
   bitmap: ImageBitmap,
   state: EditState,
   srcW: number,
   srcH: number,
-): Promise<RawSegMask | null> {
-  const segmenter = await loadSegmenter();
-
+  maxDim: number,
+): HTMLCanvasElement {
   const crop = state.crop;
   const cw = Math.max(1, Math.round(crop.w * srcW));
   const ch = Math.max(1, Math.round(crop.h * srcH));
-  const scale = Math.min(1, 512 / Math.max(cw, ch));
+  const scale = Math.min(1, maxDim / Math.max(cw, ch));
   const dw = Math.max(32, Math.round(cw * scale));
   const dh = Math.max(32, Math.round(ch * scale));
 
@@ -72,6 +67,22 @@ export async function segmentCrop(
     dw,
     dh,
   );
+  return canvas;
+}
+
+/**
+ * Segments the person in the crop region (unrotated, ≤512px) and immediately
+ * copies the confidence mask out — MPMask is invalidated on the next segment()
+ * call, so nothing beyond this copy may touch it.
+ */
+export async function segmentCrop(
+  bitmap: ImageBitmap,
+  state: EditState,
+  srcW: number,
+  srcH: number,
+): Promise<RawSegMask | null> {
+  const segmenter = await loadSegmenter();
+  const canvas = cropCanvas(bitmap, state, srcW, srcH, 512);
 
   const result = segmenter.segment(canvas);
   try {

@@ -8,6 +8,7 @@ import warpApplyRaw from './warpApply.frag.glsl?raw';
 import skinRaw from './skin.frag.glsl?raw';
 import compositeRaw from './composite.frag.glsl?raw';
 import copyRaw from './copy.frag.glsl?raw';
+import fxExtractRaw from './fxExtract.frag.glsl?raw';
 
 export const QUAD_VERT = quadVertRaw;
 
@@ -22,3 +23,4 @@ export const WARP_APPLY_FRAG = frag(warpApplyRaw);
 export const SKIN_FRAG = frag(skinRaw);
 export const COMPOSITE_FRAG = frag(compositeRaw);
 export const COPY_FRAG = frag(copyRaw);
+export const FX_EXTRACT_FRAG = frag(fxExtractRaw);

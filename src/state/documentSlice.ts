@@ -13,6 +13,8 @@ export interface DocumentSlice {
   subjectDetected: boolean | null;
 
   importFile(file: File): Promise<void>;
+  /** Opens the editor with an already-decoded bitmap (camera capture path). */
+  importBitmap(bitmap: ImageBitmap): void;
   closeDocument(): void;
   setFaceDetected(detected: boolean): void;
   setSubjectDetected(detected: boolean): void;
@@ -32,21 +34,25 @@ export const documentSlice = (
   importFile: async (file) => {
     set({ status: 'decoding' });
     try {
-      const { bitmap, width, height } = await decodeFile(file, WORKING_CAP);
-      set({
-        bitmap,
-        width,
-        height,
-        status: 'ready',
-        faceDetected: null,
-        subjectDetected: null,
-        screen: 'editor',
-        activeTool: null,
-      });
+      const { bitmap } = await decodeFile(file, WORKING_CAP);
+      get().importBitmap(bitmap);
     } catch {
       set({ status: 'error' });
       get().showToast('Could not read that file — try a JPEG or PNG.', 'error');
     }
+  },
+
+  importBitmap: (bitmap) => {
+    set({
+      bitmap,
+      width: bitmap.width,
+      height: bitmap.height,
+      status: 'ready',
+      faceDetected: null,
+      subjectDetected: null,
+      screen: 'editor',
+      activeTool: null,
+    });
   },
 
   closeDocument: () => {

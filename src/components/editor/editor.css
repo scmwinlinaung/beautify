@@ -519,6 +519,12 @@
   padding-bottom: 4px;
 }
 
+.retouch-tool__tabs {
+  display: flex;
+  gap: 8px;
+  padding: 2px 0 10px;
+}
+
 .retouch-status {
   display: flex;
   align-items: center;
@@ -618,6 +624,12 @@
   padding: 2px 0 10px;
 }
 
+.cutout-tool__modes {
+  display: flex;
+  gap: 8px;
+  padding: 2px 0 12px;
+}
+
 .cutout-tool__swatches {
   display: flex;
   flex-wrap: wrap;
@@ -659,13 +671,78 @@
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  padding: 6px 10px;
+  padding: 6px 4px;
   cursor: pointer;
   font-size: 10.5px;
   border-radius: 10px;
-  min-width: 58px;
+  min-width: 52px;
 }
 
 .tool-dock__btn.is-active {
   color: var(--accent);
+}
+
+/* ---- tablets / desktop (iPad + all-platform support) ---- */
+
+/* Wide portrait (iPad portrait, tall desktop windows): keep phone-scale
+   panels centered instead of stretching across the screen. */
+@media (min-width: 768px) and (orientation: portrait) {
+  .topbar,
+  .option-panel,
+  .tool-dock {
+    width: 100%;
+    max-width: 640px;
+    margin: 0 auto;
+  }
+}
+
+/* Landscape desktop-class (iPad landscape, desktop): dock becomes a left
+   rail, the open tool's panel a right column. When no panel is rendered
+   the canvas gets the full remaining width. */
+@media (orientation: landscape) and (min-width: 1024px) {
+  .screen.editor {
+    display: grid;
+    grid-template-columns: 84px 1fr;
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      'topbar topbar'
+      'dock canvas';
+  }
+
+  .screen.editor:has(.option-panel) {
+    grid-template-columns: 84px 1fr minmax(280px, 340px);
+    grid-template-areas:
+      'topbar topbar topbar'
+      'dock canvas panel';
+  }
+
+  .topbar {
+    grid-area: topbar;
+  }
+
+  .canvas-stage {
+    grid-area: canvas;
+  }
+
+  .tool-dock {
+    grid-area: dock;
+    flex-direction: column;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 4px;
+    padding: 12px 4px;
+    border-top: none;
+    border-right: 1px solid var(--border);
+  }
+
+  .tool-dock__btn {
+    min-width: 64px;
+  }
+
+  .option-panel {
+    grid-area: panel;
+    max-height: none;
+    border-top: none;
+    border-left: 1px solid var(--border);
+  }
 }

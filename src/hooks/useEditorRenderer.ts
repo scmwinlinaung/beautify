@@ -1,6 +1,7 @@
 import { useEffect, type RefObject } from 'react';
 import { Renderer } from '../lib/gl/renderer';
 import { getFilterRecipe } from '../lib/filters';
+import { getEffectRecipe } from '../lib/effects';
 import { getBackground } from '../lib/backgrounds';
 import { cropPixelDims } from '../lib/params';
 import { FULL_FRAME } from '../lib/image/crop';
@@ -61,6 +62,7 @@ export function useEditorRenderer(
     rendererRef.current?.setRenderInput({
       state: renderState,
       filterRecipe: getFilterRecipe(state.filter.id),
+      effectRecipe: getEffectRecipe(state.effects.id),
       background: getBackground(state.cutout.backgroundId),
     });
   }, [state, cropping]);

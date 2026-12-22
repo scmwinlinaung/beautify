@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useStore } from '../state/store';
 import { rendererRef } from './useEditorRenderer';
 import { detectFaceData, buildWarpParams } from '../lib/face/landmarks';
-import { renderSkinMask } from '../lib/face/skinMask';
+import { renderSkinMask, renderDetailMask, refineSkinMask } from '../lib/face/skinMask';
 import { faceDataRef } from '../lib/face/faceData';
 
 const DETECT_DEBOUNCE_MS = 300;
@@ -23,8 +23,7 @@ export function useFaceData() {
   const width = useStore((s) => s.width);
   const height = useStore((s) => s.height);
   const geometryVersion = useStore((s) => s.geometryVersion);
-  const slim = useStore((s) => s.state.retouch.slim);
-  const eyeSize = useStore((s) => s.state.retouch.eyeSize);
+  const retouch = useStore((s) => s.state.retouch);
 
   // Load the model the first time the retouch tool opens (dynamic import keeps
   // the MediaPipe wasm glue out of the initial chunk).
@@ -57,10 +56,26 @@ export function useFaceData() {
           if (!r) return;
           if (face) {
             r.uploadSkinMask(renderSkinMask(face));
-            const { retouch } = useStore.getState().state;
-            r.updateWarpField(buildWarpParams(face, retouch.slim / 100, retouch.eyeSize / 100));
+            r.uploadDetailMask(renderDetailMask(face));
+            r.updateWarpField(buildWarpParams(face, useStore.getState().state.retouch));
+            // Upgrade the geometric mask with the open-source multiclass
+            // skin model (Apache-2.0, self-hosted) — one async run per
+            // document; the procedural mask already covers the interim.
+            void (async () => {
+              try {
+                const { segmentSkinCrop } = await import('../lib/face/skinSeg');
+                const skin = await segmentSkinCrop(bitmap, state, width, height);
+                if (cancelled || !skin || faceDataRef.current !== face) return;
+                rendererRef.current?.uploadSkinMask(refineSkinMask(skin, face));
+                rendererRef.current?.requestRender();
+              } catch {
+                // Model unavailable (offline first visit, load failure):
+                // keep the procedural mask.
+              }
+            })();
           } else {
             r.clearSkinMask();
+            r.clearDetailMask();
             r.updateWarpField(null);
           }
           r.requestRender();
@@ -79,6 +94,6 @@ export function useFaceData() {
   useEffect(() => {
     const face = faceDataRef.current;
     if (!face) return;
-    rendererRef.current?.updateWarpField(buildWarpParams(face, slim / 100, eyeSize / 100));
-  }, [slim, eyeSize]);
+    rendererRef.current?.updateWarpField(buildWarpParams(face, retouch));
+  }, [retouch]);
 }

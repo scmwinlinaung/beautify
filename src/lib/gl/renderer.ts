@@ -10,6 +10,7 @@ import {
   SKIN_FRAG,
   COMPOSITE_FRAG,
   COPY_FRAG,
+  FX_EXTRACT_FRAG,
 } from './shaders';
 import {
   getBaseUniforms,
@@ -20,6 +21,7 @@ import {
 } from '../params';
 import type { EditState } from '../../state/types';
 import type { FilterRecipe } from '../filters';
+import type { EffectRecipe } from '../effects';
 import type { BackgroundDef } from '../backgrounds';
 
 export interface WarpParams {
@@ -35,11 +37,15 @@ export interface WarpParams {
 export interface RenderInput {
   state: EditState;
   filterRecipe: FilterRecipe | null;
+  effectRecipe: EffectRecipe | null;
   background: BackgroundDef | null;
 }
 
 const INT_UNIFORMS = new Set(['u_rot']);
 const WARP_FIELD_SIZE = 160;
+/** Max face-warp control points — keep in sync with warpField.frag.glsl.
+ *  40 stays within the guaranteed gl_MaxFragmentUniformVectors budget. */
+export const MAX_CTRL = 40;
 const COMPARE_SPEED = 0.14; // fraction per frame — ~150ms at 60fps
 
 /**
@@ -64,6 +70,8 @@ export class Renderer {
 
   private skinMaskTex: WebGLTexture | null = null;
   private skinMaskSrc: TexImageSource | null = null;
+  private detailMaskTex: WebGLTexture | null = null;
+  private detailMaskSrc: TexImageSource | null = null;
   private segMaskTex: WebGLTexture | null = null;
   private segMaskData: { data: Float32Array; w: number; h: number } | null = null;
   private warpParams: WarpParams | null = null;
@@ -120,6 +128,7 @@ export class Renderer {
       skin: new Program(g, QUAD_VERT, SKIN_FRAG),
       composite: new Program(g, QUAD_VERT, COMPOSITE_FRAG),
       copy: new Program(g, QUAD_VERT, COPY_FRAG),
+      bright: new Program(g, QUAD_VERT, FX_EXTRACT_FRAG),
     };
   }
 
@@ -150,10 +159,12 @@ export class Renderer {
     this.setupQuad();
     this.sourceTex = null;
     this.skinMaskTex = null;
+    this.detailMaskTex = null;
     this.segMaskTex = null;
     this.warpFieldFbo = null;
     if (this.sourceBitmap) this.setSource(this.sourceBitmap);
     if (this.skinMaskSrc) this.uploadSkinMask(this.skinMaskSrc);
+    if (this.detailMaskSrc) this.uploadDetailMask(this.detailMaskSrc);
     if (this.segMaskData) this.uploadSegMask(this.segMaskData.data, this.segMaskData.w, this.segMaskData.h);
     if (this.warpParams) this.updateWarpField(this.warpParams);
     this.requestRender();
@@ -185,6 +196,23 @@ export class Renderer {
     if (this.skinMaskTex) this.gl.deleteTexture(this.skinMaskTex);
     this.skinMaskTex = null;
     this.skinMaskSrc = null;
+    this.requestRender();
+  }
+
+  /** Teeth (R) + dark-circle (G) detail mask for the skin pass. */
+  uploadDetailMask(src: TexImageSource) {
+    const g = this.gl;
+    this.detailMaskSrc = src;
+    if (!this.detailMaskTex) this.detailMaskTex = this.makeTex();
+    g.bindTexture(g.TEXTURE_2D, this.detailMaskTex);
+    g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, g.RGBA, g.UNSIGNED_BYTE, src);
+    this.requestRender();
+  }
+
+  clearDetailMask() {
+    if (this.detailMaskTex) this.gl.deleteTexture(this.detailMaskTex);
+    this.detailMaskTex = null;
+    this.detailMaskSrc = null;
     this.requestRender();
   }
 
@@ -225,10 +253,10 @@ export class Renderer {
     const fmt: FBOFormat = this.hasFloatColor ? 'rg16f' : 'rgba8';
     this.warpFieldFbo = this.fbos.get(g, 'warpField', WARP_FIELD_SIZE, WARP_FIELD_SIZE, fmt);
 
-    const n = Math.min(params.ctrl.length, 24);
-    const src = new Float32Array(48);
-    const delta = new Float32Array(48);
-    const radius = new Float32Array(24);
+    const n = Math.min(params.ctrl.length, MAX_CTRL);
+    const src = new Float32Array(MAX_CTRL * 2);
+    const delta = new Float32Array(MAX_CTRL * 2);
+    const radius = new Float32Array(MAX_CTRL);
     for (let i = 0; i < n; i++) {
       const c = params.ctrl[i];
       // CPU coords are y-from-top; GL uv is y-up.
@@ -443,7 +471,7 @@ export class Renderer {
       );
       cur = fC.tex;
     }
-    if (this.hasSkinMask && (rt.smoothing > 0 || rt.faceBrightness > 0) && this.skinMaskTex) {
+    if (this.hasSkinMask && (rt.smoothing > 0 || rt.faceBrightness > 0 || rt.teeth > 0 || rt.darkCircle > 0) && this.skinMaskTex) {
       const hw = Math.max(1, Math.round(w / 2));
       const hh = Math.max(1, Math.round(h / 2));
       const sigma = blurSigmaPx(rt.smoothing / 100, w, h);
@@ -456,22 +484,67 @@ export class Renderer {
         u_dir: [0, sigma / h],
       });
       const fD = fs.get(g, 'D', w, h);
-      this.drawPass(
-        this.progs.skin,
-        fD,
-        w,
-        h,
-        [
-          ['u_sharp', cur],
-          ['u_blur', fH2.tex],
-          ['u_mask', this.skinMaskTex],
-        ],
-        { u_smooth: rt.smoothing / 100, u_bright: rt.faceBrightness / 100 },
-      );
+      const skinTextures: [string, WebGLTexture][] = [
+        ['u_sharp', cur],
+        ['u_blur', fH2.tex],
+        ['u_mask', this.skinMaskTex],
+      ];
+      if (this.detailMaskTex) skinTextures.push(['u_detail', this.detailMaskTex]);
+      this.drawPass(this.progs.skin, fD, w, h, skinTextures, {
+        u_smooth: rt.smoothing / 100,
+        u_bright: rt.faceBrightness / 100,
+        u_teeth: rt.teeth / 100,
+        u_dark: rt.darkCircle / 100,
+      });
       cur = fD.tex;
     }
 
     const maskTex = this.hasSegMask && this.segMaskTex ? this.segMaskTex : this.blackTex;
+
+    // Portrait blur: multi-iteration half-res ping-pong for smooth bokeh
+    // (a single 5-tap pass ghosts at the sigma this feature needs).
+    const cut = input.state.cutout;
+    let bokehTex = this.blackTex;
+    if (cut.enabled && !input.background && cut.blur > 0 && this.segMaskTex) {
+      const bhw = Math.max(1, Math.round(w / 2));
+      const bhh = Math.max(1, Math.round(h / 2));
+      const iter = 3;
+      const sigma = (0.022 * (cut.blur / 100) * Math.min(w, h)) / Math.sqrt(iter);
+      let srcTex = cur;
+      for (let i = 0; i < iter; i++) {
+        const b1 = fs.get(g, 'bokeh1', bhw, bhh);
+        const b2 = fs.get(g, 'bokeh2', bhw, bhh);
+        this.drawPass(this.progs.blur, b1, bhw, bhh, [['u_tex', srcTex]], {
+          u_dir: [sigma / w, 0],
+        });
+        this.drawPass(this.progs.blur, b2, bhw, bhh, [['u_tex', b1.tex]], {
+          u_dir: [0, sigma / h],
+        });
+        srcTex = b2.tex;
+      }
+      bokehTex = srcTex;
+    }
+
+    // Bloom: bright-pass extract at quarter res + two blur ping-pongs.
+    const fx = input.effectRecipe;
+    let bloomTex = this.blackTex;
+    const fxT = input.state.effects.intensity / 100;
+    if (fx?.bloom && fx.bloom > 0.001 && fxT > 0.001) {
+      const qw = Math.max(1, Math.round(w / 4));
+      const qh = Math.max(1, Math.round(h / 4));
+      const fX1 = fs.get(g, 'fx1', qw, qh);
+      this.drawPass(this.progs.bright, fX1, qw, qh, [['u_tex', cur]], { u_threshold: 0.72 });
+      const fX2 = fs.get(g, 'fx2', qw, qh);
+      const fX3 = fs.get(g, 'fx3', qw, qh);
+      let srcTex = fX1.tex;
+      for (let i = 0; i < 2; i++) {
+        this.drawPass(this.progs.blur, fX2, qw, qh, [['u_tex', srcTex]], { u_dir: [1.2 / w, 0] });
+        this.drawPass(this.progs.blur, fX3, qw, qh, [['u_tex', fX2.tex]], { u_dir: [0, 1.2 / h] });
+        srcTex = fX3.tex;
+      }
+      bloomTex = srcTex;
+    }
+
     this.drawPass(
       this.progs.composite,
       finalTarget,
@@ -481,8 +554,10 @@ export class Renderer {
         ['u_tex', cur],
         ['u_orig', this.sourceTex],
         ['u_mask', maskTex],
+        ['u_bokeh', bokehTex],
+        ['u_bloom', bloomTex],
       ],
-      getCompositeUniforms(input.state, input.background, compare, this.hasSegMask),
+      getCompositeUniforms(input.state, input.background, compare, this.hasSegMask, fx),
     );
   }
 
@@ -570,6 +645,7 @@ export class Renderer {
     for (const p of Object.values(this.progs)) p.dispose(g);
     if (this.sourceTex) g.deleteTexture(this.sourceTex);
     if (this.skinMaskTex) g.deleteTexture(this.skinMaskTex);
+    if (this.detailMaskTex) g.deleteTexture(this.detailMaskTex);
     if (this.segMaskTex) g.deleteTexture(this.segMaskTex);
     g.deleteTexture(this.blackTex);
     if (this.vao) g.deleteVertexArray(this.vao);

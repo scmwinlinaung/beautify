@@ -33,6 +33,7 @@ export function FiltersTool() {
           {
             state: { ...DEFAULT_EDIT_STATE, crop },
             filterRecipe: preset,
+            effectRecipe: null,
             background: null,
           },
           96,

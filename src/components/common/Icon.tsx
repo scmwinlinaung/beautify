@@ -9,12 +9,15 @@ export type IconName =
   | 'compare'
   | 'adjust'
   | 'filters'
+  | 'effects'
   | 'crop'
   | 'retouch'
   | 'cutout'
   | 'check'
   | 'chevron-down'
-  | 'warning';
+  | 'warning'
+  | 'camera'
+  | 'flip-camera';
 
 const paths: Record<IconName, ReactNode> = {
   back: <path d="M15 5l-7 7 7 7" />,
@@ -56,6 +59,25 @@ const paths: Record<IconName, ReactNode> = {
     <>
       <path d="M12 4l1.6 4.9L18.5 10.5l-4.9 1.6L12 17l-1.6-4.9L5.5 10.5l4.9-1.6z" />
       <path d="M18.5 4.5l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z" />
+    </>
+  ),
+  effects: (
+    <>
+      <path d="M6 5.5l1.2 3.3L10.5 10l-3.3 1.2L6 14.5l-1.2-3.3L1.5 10l3.3-1.2z" />
+      <path d="M17 8l1.8 4.7L23.5 14.5l-4.7 1.8L17 21l-1.8-4.7L10.5 14.5l4.7-1.8z" />
+    </>
+  ),
+  camera: (
+    <>
+      <path d="M4 8h3l2-3h6l2 3h3a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z" />
+      <circle cx="12" cy="13.5" r="3.5" />
+    </>
+  ),
+  'flip-camera': (
+    <>
+      <path d="M4 8h3l2-3h6l2 3h3a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z" />
+      <path d="M9.5 13.5a2.5 2.5 0 014.6-1.3M14.5 13.5a2.5 2.5 0 01-4.6 1.3" />
+      <path d="M14.2 10.6l-.1 1.6-1.6-.1M9.8 16.4l.1-1.6 1.6.1" />
     </>
   ),
   crop: (

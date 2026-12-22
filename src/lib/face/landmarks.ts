@@ -1,5 +1,5 @@
-import type { EditState, CropRect, Rotation } from '../../state/types';
-import type { WarpParams } from '../gl/renderer';
+import type { EditState, CropRect, Rotation, RetouchState } from '../../state/types';
+import { MAX_CTRL, type WarpParams } from '../gl/renderer';
 
 /**
  * Canonical MediaPipe FaceMesh topology (public model-output indices).
@@ -24,6 +24,14 @@ const EYE_R_OUTER = 263;
 const EYE_R_INNER = 362;
 const MOUTH_L = 61;
 const MOUTH_R = 291;
+const UPPER_LIP_INNER = 13;
+const LOWER_LIP_INNER = 14;
+/** Nose alae + wings + bridge for the nose-width reshape. */
+const NOSE_ALAE_L = 129;
+const NOSE_ALAE_R = 358;
+const NOSE_WING_L = 98;
+const NOSE_WING_R = 327;
+const NOSE_BRIDGE = 168;
 
 /** Face geometry in display space (crop after rotation+flip), y down. */
 export interface FaceData {
@@ -36,6 +44,13 @@ export interface FaceData {
   eyeB: [number, number];
   mouthL: [number, number];
   mouthR: [number, number];
+  /** Inner-lip gap (points 13/14, display uv) — teeth-zone bounds. */
+  lipTop: [number, number];
+  lipBottom: [number, number];
+  /** Nose reshape points (alae + wings) with the bridge reference. */
+  nosePts: { side: [number, number][]; bridge: [number, number]; spanPx: number };
+  /** Mouth corners (display uv) — mouth-width reshape pushes them apart. */
+  mouthLine: [[number, number], [number, number]];
   /** Outer-corner eye width, display px. */
   eyeWidthPx: number;
   /** Corner-to-corner mouth width, display px. */
@@ -164,6 +179,14 @@ export async function detectFaceData(
     eyeB,
     mouthL: map(MOUTH_L),
     mouthR: map(MOUTH_R),
+    lipTop: map(UPPER_LIP_INNER),
+    lipBottom: map(LOWER_LIP_INNER),
+    nosePts: {
+      side: [map(NOSE_ALAE_L), map(NOSE_ALAE_R), map(NOSE_WING_L), map(NOSE_WING_R)],
+      bridge: map(NOSE_BRIDGE),
+      spanPx: distPx(map(NOSE_ALAE_L), map(NOSE_ALAE_R)),
+    },
+    mouthLine: [map(MOUTH_L), map(MOUTH_R)],
     eyeWidthPx,
     mouthWidthPx: distPx(map(MOUTH_L), map(MOUTH_R)),
     faceWidthPx: distPx(map(TEMPLE_L), map(TEMPLE_R)),
@@ -176,45 +199,99 @@ export async function detectFaceData(
 /**
  * Builds the warp-field control points in square space (sq.x = uv.x * aspect,
  * one sq unit = displayH px) so falloff circles stay circular.
+ * Face-oval subsets are selected geometrically by their axis parameter
+ * t (0 at the forehead, 1 at the chin) so no index archaeology is needed.
  */
-export function buildWarpParams(
-  face: FaceData,
-  slim01: number,
-  eye01: number,
-): WarpParams {
+export function buildWarpParams(face: FaceData, retouch: RetouchState): WarpParams {
   const aspect = face.displayW / face.displayH;
   const pxToSq = (px: number) => px / face.displayH;
   const toSq = (p: [number, number]): [number, number] => [p[0] * aspect, p[1]];
 
   const params: WarpParams = { aspect, ctrl: [], eyes: [] };
 
-  if (slim01 > 0.001) {
-    const forehead = toSq(face.forehead);
-    const chin = toSq(face.chin);
-    const vx = chin[0] - forehead[0];
-    const vy = chin[1] - forehead[1];
-    const vLen2 = vx * vx + vy * vy || 1;
-    const radius = 0.16 * pxToSq(face.faceWidthPx);
+  const forehead = toSq(face.forehead);
+  const chin = toSq(face.chin);
+  const vx = chin[0] - forehead[0];
+  const vy = chin[1] - forehead[1];
+  const vLen2 = vx * vx + vy * vy || 1;
+  const faceRadius = 0.16 * pxToSq(face.faceWidthPx);
 
-    // Every other oval point (18 pts) keeps the uniform array within budget.
+  // Axis parameter + inward vector for an oval point.
+  const ovalInfo = (p: [number, number]) => {
+    const q = toSq(p);
+    const t = Math.max(0, Math.min(1, ((q[0] - forehead[0]) * vx + (q[1] - forehead[1]) * vy) / vLen2));
+    return { q, t, inward: [forehead[0] + vx * t - q[0], forehead[1] + vy * t - q[1]] as [number, number] };
+  };
+  const push = (p: [number, number], d: [number, number], radius: number) => {
+    if (params.ctrl.length < MAX_CTRL) params.ctrl.push({ src: p, delta: d, radius });
+  };
+
+  const anyReshape =
+    retouch.slim > 0 ||
+    retouch.jaw > 0 ||
+    retouch.cheek > 0 ||
+    retouch.forehead > 0;
+  if (anyReshape) {
+    // Every other oval point; slim+jaw+cheek+forehead contributions MERGE into
+    // one delta per point (identical src+radius would double-sum in the field).
     for (let i = 0; i < face.oval.length; i += 2) {
-      const p = toSq(face.oval[i]);
-      const t = Math.max(0, Math.min(1, ((p[0] - forehead[0]) * vx + (p[1] - forehead[1]) * vy) / vLen2));
-      // Pull toward the axis: strongest at the jaw, near-zero at the temples.
-      const weight = 0.22 + 0.78 * t * t;
-      const k = 0.38 * slim01 * weight;
-      params.ctrl.push({
-        src: face.oval[i],
-        delta: [(forehead[0] + vx * t - p[0]) * k, (forehead[1] + vy * t - p[1]) * k],
-        radius,
-      });
+      const { t, inward } = ovalInfo(face.oval[i]);
+      let d: [number, number] = [0, 0];
+      let moved = false;
+      if (retouch.slim > 0.001) {
+        // Overall narrowing: near-zero at temples, strongest at the jaw.
+        const k = 0.38 * (retouch.slim / 100) * (0.22 + 0.78 * t * t);
+        d = [d[0] + inward[0] * k, d[1] + inward[1] * k];
+        moved = true;
+      }
+      if (retouch.jaw > 0.001 && t > 0.6) {
+        const k = 0.5 * (retouch.jaw / 100) * ((t - 0.6) / 0.4);
+        d = [d[0] + inward[0] * k, d[1] + inward[1] * k];
+        moved = true;
+      }
+      if (retouch.cheek > 0.001 && t > 0.15 && t < 0.5) {
+        // Horizontal-only cheekbone narrowing.
+        const k = 0.3 * (retouch.cheek / 100) * (1 - Math.abs((t - 0.32) / 0.18));
+        d = [d[0] + inward[0] * k, d[1]];
+        moved = true;
+      }
+      if (retouch.forehead > 0.001 && t < 0.12) {
+        // Pull the hairline down toward the eye midpoint.
+        const k = 0.45 * (retouch.forehead / 100) * (1 - t / 0.12);
+        d = [d[0] + vx * k, d[1] + vy * k];
+        moved = true;
+      }
+      if (moved) push(face.oval[i], d, faceRadius);
     }
   }
 
-  if (eye01 > 0.001) {
+  if (retouch.nose > 0.001 && face.nosePts) {
+    const bridgeX = toSq(face.nosePts.bridge)[0];
+    const radius = 0.5 * pxToSq(face.nosePts.spanPx);
+    for (const p of face.nosePts.side) {
+      // Horizontal pull toward the bridge line.
+      const dx = (bridgeX - toSq(p)[0]) * 0.22 * (retouch.nose / 100);
+      push(p, [dx, 0], radius);
+    }
+  }
+
+  if (retouch.mouthWidth > 0.001 && face.mouthLine) {
+    const [a, b] = face.mouthLine;
+    const qa = toSq(a);
+    const qb = toSq(b);
+    const len = Math.hypot(qb[0] - qa[0], qb[1] - qa[1]) || 1;
+    const ux = (qb[0] - qa[0]) / len;
+    const uy = (qb[1] - qa[1]) / len;
+    const radius = 0.55 * pxToSq(face.mouthWidthPx);
+    const k = 0.12 * (retouch.mouthWidth / 100);
+    push(a, [-ux * len * k, -uy * len * k], radius);
+    push(b, [ux * len * k, uy * len * k], radius);
+  }
+
+  if (retouch.eyeSize > 0.001) {
     const r = 1.3 * pxToSq(face.eyeWidthPx);
     for (const center of [face.eyeA, face.eyeB]) {
-      params.eyes.push({ center, scale: 1 + 0.22 * eye01, radius: r });
+      params.eyes.push({ center, scale: 1 + 0.22 * (retouch.eyeSize / 100), radius: r });
     }
   }
 

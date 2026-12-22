@@ -1,11 +1,13 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useStore } from '../../state/store';
+import { CameraSheet } from './CameraSheet';
 import './home.css';
 
 export function HomeScreen() {
   const importFile = useStore((s) => s.importFile);
   const status = useStore((s) => s.status);
   const inputRef = useRef<HTMLInputElement>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
 
   const pick = (files: FileList | null) => {
     const f = files?.[0];
@@ -27,7 +29,7 @@ export function HomeScreen() {
       <div className="home__body">
         <img
           className="home__mark"
-          src={`${import.meta.env.BASE_URL}favicon.svg`}
+          src={`${import.meta.env.BASE_URL}favicon.png`}
           alt=""
           width={84}
           height={84}
@@ -42,8 +44,17 @@ export function HomeScreen() {
         >
           {status === 'decoding' ? 'Loading…' : 'Edit a photo'}
         </button>
+        <button
+          className="home__camera-btn"
+          onClick={() => setCameraOpen(true)}
+          disabled={status === 'decoding'}
+        >
+          Take a photo
+        </button>
         <p className="home__note">Free · No watermark · Your photo never leaves your device</p>
       </div>
+
+      {cameraOpen && <CameraSheet onClose={() => setCameraOpen(false)} />}
 
       <input
         ref={inputRef}

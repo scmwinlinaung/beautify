@@ -6,6 +6,7 @@ import type { ToolId } from '../../state/types';
 const TOOLS: { id: ToolId; label: string; icon: IconName }[] = [
   { id: 'adjust', label: 'Adjust', icon: 'adjust' },
   { id: 'filters', label: 'Filters', icon: 'filters' },
+  { id: 'effects', label: 'Effects', icon: 'effects' },
   { id: 'crop', label: 'Crop', icon: 'crop' },
   { id: 'retouch', label: 'Retouch', icon: 'retouch' },
   { id: 'cutout', label: 'Cutout', icon: 'cutout' },

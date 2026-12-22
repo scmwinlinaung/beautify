@@ -6,7 +6,7 @@ coverage/
 # fetched ML binaries (scripts/fetch-models.mjs)
 public/models/
 
-# generated icon rasters (scripts/generate-icons.mjs) — icon.svg source stays committed
+# generated icon rasters (scripts/generate-icons.mjs) — brand/app-icon.png source stays committed
 public/icons/*.png
 
 .DS_Store
