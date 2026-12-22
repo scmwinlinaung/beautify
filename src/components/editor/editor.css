@@ -52,6 +52,10 @@
 }
 
 .canvas-stage__canvas {
+  /* Display at the fitted frame size — the bitmap is dpr-scaled, and without
+     this the element lays out at bitmap size (3x overflow on phones). */
+  width: 100%;
+  height: 100%;
   display: block;
   border-radius: 4px;
   touch-action: none;

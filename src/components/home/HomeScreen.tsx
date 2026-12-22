@@ -29,13 +29,26 @@ export function HomeScreen() {
 
   // Diagnostics hook: ?diag=<same-origin url> pushes a fetched file through
   // the real import path (simulator / headless testing of the editor).
+  // Optional retouch params (slim, chin, ...) preset sliders for warp testing.
   useEffect(() => {
-    const url = new URLSearchParams(window.location.search).get('diag');
+    const params = new URLSearchParams(window.location.search);
+    const url = params.get('diag');
     if (!url) return;
     void (async () => {
       try {
         const blob = await (await fetch(url)).blob();
         await importFile(new File([blob], 'diag.jpg', { type: blob.type || 'image/jpeg' }));
+        const retouch = ['slim', 'jaw', 'cheek', 'chin', 'eyeSize'].flatMap((k) => {
+          const v = Number(params.get(k));
+          return Number.isFinite(v) && v > 0 ? [[k, v] as const] : [];
+        });
+        if (retouch.length) {
+          useStore.getState().setEditDirect((st) => ({
+            ...st,
+            retouch: { ...st.retouch, ...Object.fromEntries(retouch) },
+          }));
+          useStore.setState({ activeTool: 'retouch' });
+        }
       } catch {
         showToast('Diag import failed.', 'error');
       }
