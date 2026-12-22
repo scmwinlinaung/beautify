@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
-import { hapticTap } from '../../lib/haptics';
+import { hapticTap, hapticTick } from '../../lib/haptics';
 import { Icon } from '../common/Icon';
 
 type Facing = 'user' | 'environment';
@@ -20,9 +20,11 @@ export function CameraSheet({ onClose }: { onClose(): void }) {
   // preview and the capture the same way, so the saved photo is upright.
   const orientationRef = useRef<Promise<boolean>>(Promise.resolve(false));
   const [inverted, setInverted] = useState(false);
+  const [manualFlip, setManualFlip] = useState(false);
   const [facing, setFacing] = useState<Facing>('user');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const flipped = inverted !== manualFlip;
 
   useEffect(() => {
     let cancelled = false;
@@ -38,20 +40,32 @@ export function CameraSheet({ onClose }: { onClose(): void }) {
         canvas.width = Math.max(32, Math.round(video.videoWidth * scale));
         canvas.height = Math.max(32, Math.round(video.videoHeight * scale));
         const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        const lms = landmarker.detect(canvas).faceLandmarks?.[0];
-        if (!lms || lms.length === 0) return false;
         // Eyes (upper/lower lids) vs inner lips in y-down coords: an upright
         // face has eyes above the mouth.
-        const eyeY = (lms[159].y + lms[145].y + lms[386].y + lms[374].y) / 4;
-        const mouthY = (lms[13].y + lms[14].y) / 2;
-        return eyeY > mouthY;
+        const invertedFace = (lms: { x: number; y: number }[]) => {
+          if (lms.length <= 374) return false;
+          const eyeY = (lms[159].y + lms[145].y + lms[386].y + lms[374].y) / 4;
+          const mouthY = (lms[13].y + lms[14].y) / 2;
+          return eyeY > mouthY;
+        };
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const lms = landmarker.detect(canvas).faceLandmarks?.[0];
+        if (lms && lms.length > 0) return invertedFace(lms);
+        // The detector often misses upside-down faces outright — retry on a
+        // flipped copy; a face found only there means the feed is inverted.
+        ctx.translate(0, canvas.height);
+        ctx.scale(1, -1);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const flippedLms = landmarker.detect(canvas).faceLandmarks?.[0];
+        return Boolean(flippedLms && flippedLms.length > 0);
       } catch {
         return false;
       }
     };
     const start = async () => {
       setInverted(false);
+      setManualFlip(false);
       try {
         streamRef.current?.getTracks().forEach((t) => t.stop());
         const stream = await navigator.mediaDevices.getUserMedia({
@@ -93,6 +107,7 @@ export function CameraSheet({ onClose }: { onClose(): void }) {
       orientationRef.current.catch(() => false),
       new Promise<boolean>((r) => setTimeout(() => r(false), 2500)),
     ]);
+    const flippedNow = invertedNow !== manualFlip;
     try {
       const canvas = document.createElement('canvas');
       canvas.width = video.videoWidth;
@@ -103,7 +118,7 @@ export function CameraSheet({ onClose }: { onClose(): void }) {
         ctx.translate(canvas.width, 0);
         ctx.scale(-1, 1);
       }
-      if (invertedNow) {
+      if (flippedNow) {
         ctx.translate(0, canvas.height);
         ctx.scale(1, -1);
       }
@@ -133,7 +148,7 @@ export function CameraSheet({ onClose }: { onClose(): void }) {
             className={[
               'camera-sheet__video',
               facing === 'user' ? 'camera-sheet__video--front' : '',
-              inverted ? 'camera-sheet__video--inverted' : '',
+              flipped ? 'camera-sheet__video--inverted' : '',
             ]
               .filter(Boolean)
               .join(' ')}
@@ -154,6 +169,17 @@ export function CameraSheet({ onClose }: { onClose(): void }) {
                 capture();
               }}
             />
+            <button
+              className="icon-btn"
+              aria-label="Flip vertically"
+              aria-pressed={manualFlip}
+              onClick={() => {
+                hapticTick();
+                setManualFlip((f) => !f);
+              }}
+            >
+              <Icon name="flip-vertical" />
+            </button>
             <button
               className="icon-btn"
               aria-label="Flip camera"

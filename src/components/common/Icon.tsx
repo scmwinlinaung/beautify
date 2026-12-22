@@ -17,7 +17,8 @@ export type IconName =
   | 'chevron-down'
   | 'warning'
   | 'camera'
-  | 'flip-camera';
+  | 'flip-camera'
+  | 'flip-vertical';
 
 const paths: Record<IconName, ReactNode> = {
   back: <path d="M15 5l-7 7 7 7" />,
@@ -84,6 +85,13 @@ const paths: Record<IconName, ReactNode> = {
     <>
       <path d="M7 3v14a2 2 0 002 2h12" />
       <path d="M3 7h14a2 2 0 012 2v12" />
+    </>
+  ),
+  'flip-vertical': (
+    <>
+      <path d="M5 12h14" strokeDasharray="2.5 2.5" />
+      <path d="M12 4v5M9.5 6.5L12 9l2.5-2.5" />
+      <path d="M12 20v-5M9.5 17.5L12 15l2.5 2.5" />
     </>
   ),
   retouch: (
