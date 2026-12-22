@@ -22,6 +22,8 @@ export interface UiSlice {
   /** Probed once at boot — false shows the capability banner and gates imports. */
   glSupported: boolean;
   glFailed: boolean;
+  /** Why GL init failed (shader log etc.) — shown in the fallback for diagnosis. */
+  glError: string | null;
   exportOpen: boolean;
 
   setScreen(screen: 'home' | 'editor'): void;
@@ -34,6 +36,7 @@ export interface UiSlice {
   showToast(message: string, kind?: 'info' | 'error'): void;
   dismissToast(id: number): void;
   setGlFailed(failed: boolean): void;
+  setGlError(error: string | null): void;
   setExportOpen(open: boolean): void;
 }
 
@@ -49,6 +52,7 @@ export const uiSlice = (set: SetStore): UiSlice => ({
   toast: null,
   glSupported: webgl2Available(),
   glFailed: false,
+  glError: null,
   exportOpen: false,
 
   setScreen: (screen) => set({ screen }),
@@ -61,5 +65,6 @@ export const uiSlice = (set: SetStore): UiSlice => ({
   showToast: (message, kind = 'info') => set({ toast: { id: ++toastSeq, message, kind } }),
   dismissToast: (id) => set((st) => (st.toast?.id === id ? { toast: null } : {})),
   setGlFailed: (glFailed) => set({ glFailed }),
+  setGlError: (glError) => set({ glError }),
   setExportOpen: (exportOpen) => set({ exportOpen }),
 });

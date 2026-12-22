@@ -12,7 +12,10 @@ import fxExtractRaw from './fxExtract.frag.glsl?raw';
 
 export const QUAD_VERT = quadVertRaw;
 
-const FRAG_HEADER = '#version 300 es\nprecision highp float;\nprecision highp int;\n\n';
+// Fragment-side interface of the fullscreen quad: quad.vert writes vUv,
+// every fragment pass reads it and writes the single out color.
+const FRAG_HEADER =
+  '#version 300 es\nprecision highp float;\nprecision highp int;\n\nin vec2 vUv;\nout vec4 outColor;\n\n';
 const frag = (body: string) => `${FRAG_HEADER}${commonRaw}\n${body}`;
 
 export const BASE_FRAG = frag(baseRaw);

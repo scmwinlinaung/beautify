@@ -9,6 +9,7 @@ import './editor.css';
 
 export function EditorScreen() {
   const glFailed = useStore((s) => s.glFailed);
+  const glError = useStore((s) => s.glError);
   useFaceData();
   useSegData();
 
@@ -21,6 +22,7 @@ export function EditorScreen() {
             Try Safari, or in Chrome enable Settings → System → “Use graphics
             acceleration” and relaunch.
           </p>
+          {glError && <p className="editor__fallback-dim">Diagnostics: {glError}</p>}
         </div>
       </div>
     );

@@ -24,6 +24,7 @@ export function useEditorRenderer(
   const width = useStore((s) => s.width);
   const height = useStore((s) => s.height);
   const setGlFailed = useStore((s) => s.setGlFailed);
+  const setGlError = useStore((s) => s.setGlError);
   // While cropping, the canvas shows the full frame with the rect as overlay.
   const cropping = useStore((s) => s.activeTool === 'crop');
   // Any live gesture (slider drag, crop move) drops to half-res rendering.
@@ -40,8 +41,9 @@ export function useEditorRenderer(
     let r: Renderer;
     try {
       r = new Renderer(canvas);
-    } catch {
+    } catch (e) {
       setGlFailed(true);
+      setGlError(e instanceof Error ? e.message : String(e));
       return;
     }
     rendererRef.current = r;
@@ -49,7 +51,7 @@ export function useEditorRenderer(
       r.dispose();
       rendererRef.current = null;
     };
-  }, [canvasRef, setGlFailed]);
+  }, [canvasRef, setGlFailed, setGlError]);
 
   // Push the decoded source.
   useEffect(() => {
