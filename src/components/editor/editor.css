@@ -9,6 +9,11 @@
   text-align: center;
 }
 
+.editor__fallback p {
+  max-width: 420px;
+  margin: 0;
+}
+
 .editor__fallback-dim {
   color: var(--text-dim);
   font-size: 13.5px;
