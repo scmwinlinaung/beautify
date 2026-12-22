@@ -1,5 +1,6 @@
 import type { ModelLoadState, ToolId } from './types';
 import type { SetStore } from './store';
+import { webgl2Available } from '../lib/gl/support';
 
 export interface ToastInfo {
   id: number;
@@ -18,6 +19,8 @@ export interface UiSlice {
   /** Bumped on import/crop-apply/rotate/flip — triggers face + seg re-detection. */
   geometryVersion: number;
   toast: ToastInfo | null;
+  /** Probed once at boot — false shows the capability banner and gates imports. */
+  glSupported: boolean;
   glFailed: boolean;
   exportOpen: boolean;
 
@@ -44,6 +47,7 @@ export const uiSlice = (set: SetStore): UiSlice => ({
   segModel: 'idle',
   geometryVersion: 0,
   toast: null,
+  glSupported: webgl2Available(),
   glFailed: false,
   exportOpen: false,
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { registerSW } from 'virtual:pwa-register';
+import { useStore } from '../../state/store';
 
 const IOS_HINT_KEY = 'beautify.iosInstallHintDismissed';
 
@@ -24,11 +25,14 @@ function isIosTab() {
  *  - Update banner when a new service worker is waiting (registerType 'prompt').
  */
 export function PwaPrompts() {
+  const glSupported = useStore((s) => s.glSupported);
+  const [glDismissed, setGlDismissed] = useState(false);
   const [installEvent, setInstallEvent] = useState<Event | null>(null);
   const [iosHint, setIosHint] = useState(false);
   const [updateReady, setUpdateReady] = useState(false);
   const [updating, setUpdating] = useState(false);
   const updateFn = useRef<(() => Promise<void>) | null>(null);
+  const showGlBanner = !glSupported && !glDismissed;
 
   useEffect(() => {
     const onPrompt = (e: Event) => {
@@ -50,7 +54,7 @@ export function PwaPrompts() {
     });
   }, []);
 
-  if (!installEvent && !updateReady && !iosHint) return null;
+  if (glSupported && !installEvent && !updateReady && !iosHint) return null;
 
   const dismissIosHint = () => {
     setIosHint(false);
@@ -63,6 +67,18 @@ export function PwaPrompts() {
 
   return (
     <div className="pwa-prompts">
+      {showGlBanner && (
+        <div className="pwa-prompts__item pwa-prompts__item--warn" role="alert">
+          <span>
+            This browser has graphics (WebGL2) disabled, so Beautify can't edit
+            photos. Enable hardware acceleration (Chrome: Settings → System) or
+            use Safari.
+          </span>
+          <button className="pwa-prompts__btn" onClick={() => setGlDismissed(true)}>
+            Got it
+          </button>
+        </div>
+      )}
       {updateReady && (
         <div className="pwa-prompts__item">
           <span>A new version is available.</span>

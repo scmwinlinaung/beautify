@@ -6,8 +6,16 @@ import './home.css';
 export function HomeScreen() {
   const importFile = useStore((s) => s.importFile);
   const status = useStore((s) => s.status);
+  const glSupported = useStore((s) => s.glSupported);
+  const showToast = useStore((s) => s.showToast);
   const inputRef = useRef<HTMLInputElement>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
+
+  const glBlockedToast = () =>
+    showToast(
+      'Graphics (WebGL2) is unavailable here — enable hardware acceleration or use Safari.',
+      'error',
+    );
 
   // App-shortcut / manifest deep link: ./?action=camera opens straight into
   // the capture sheet. The param is stripped so a reload doesn't reopen it.
@@ -21,7 +29,12 @@ export function HomeScreen() {
 
   const pick = (files: FileList | null) => {
     const f = files?.[0];
-    if (f) void importFile(f);
+    if (!f) return;
+    if (!glSupported) {
+      glBlockedToast();
+      return;
+    }
+    void importFile(f);
   };
 
   return (
@@ -56,7 +69,7 @@ export function HomeScreen() {
         </button>
         <button
           className="home__camera-btn"
-          onClick={() => setCameraOpen(true)}
+          onClick={() => (glSupported ? setCameraOpen(true) : glBlockedToast())}
           disabled={status === 'decoding'}
         >
           Take a photo

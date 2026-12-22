@@ -209,3 +209,13 @@ body {
 .pwa-prompts__btn:disabled {
   opacity: 0.6;
 }
+
+/* Capability warning (WebGL2 unavailable) — amber so it reads as a caution. */
+.pwa-prompts__item--warn {
+  border-color: rgba(242, 179, 92, 0.55);
+}
+
+.pwa-prompts__item--warn .pwa-prompts__btn {
+  background: rgba(242, 179, 92, 0.9);
+  color: #1a130a;
+}
