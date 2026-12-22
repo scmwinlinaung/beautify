@@ -1,12 +1,15 @@
-.home {
+/* .screen.home (not bare .home): in the prod bundle .screen's dark background
+   lands AFTER this file, so equal specificity would let it win the cascade. */
+.screen.home {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  /* Rose-tinted home backdrop — the brand moment, vs the neutral editor dark. */
+  /* Light rose home backdrop — white melting into pink, the brand moment,
+     vs the neutral editor dark. */
   background:
-    radial-gradient(120% 85% at 50% 0%, rgba(255, 93, 143, 0.2), transparent 62%),
-    radial-gradient(110% 75% at 82% 100%, rgba(231, 95, 156, 0.16), transparent 65%),
-    linear-gradient(180deg, #2a1521 0%, #1e0f18 55%, #180d13 100%);
+    radial-gradient(120% 85% at 50% 0%, rgba(255, 93, 143, 0.18), transparent 62%),
+    radial-gradient(110% 75% at 82% 100%, rgba(231, 95, 156, 0.15), transparent 65%),
+    linear-gradient(180deg, #ffffff 0%, #fff1f7 45%, #ffe4ee 100%);
 }
 
 .home__glow {
@@ -15,7 +18,7 @@
   height: 460px;
   border-radius: 50%;
   filter: blur(90px);
-  opacity: 0.38;
+  opacity: 0.32;
   pointer-events: none;
 }
 
@@ -30,7 +33,7 @@
   background: #e75f9c;
   bottom: -150px;
   right: -110px;
-  opacity: 0.28;
+  opacity: 0.22;
 }
 
 .home__body {
@@ -49,6 +52,7 @@
 }
 
 .home__title {
+  color: #401a2d;
   font-size: 34px;
   font-weight: 700;
   letter-spacing: 0.3px;
@@ -56,7 +60,7 @@
 }
 
 .home__tag {
-  color: var(--text-dim);
+  color: #a2597a;
   font-size: 14.5px;
   margin: 0 0 36px;
 }
@@ -67,9 +71,9 @@
 
 .home__camera-btn {
   appearance: none;
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--text);
+  border: 1px solid rgba(124, 44, 78, 0.28);
+  background: rgba(255, 255, 255, 0.55);
+  color: #7c2c4e;
   font-size: 14.5px;
   font-weight: 500;
   padding: 12px 24px;
@@ -80,11 +84,11 @@
 }
 
 .home__camera-btn:active {
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.85);
 }
 
 .home__note {
-  color: var(--text-dim);
+  color: #b57a94;
   font-size: 12.5px;
   margin-top: 18px;
 }
@@ -183,6 +187,6 @@
   }
 
   .home__camera-btn:hover {
-    background: rgba(255, 255, 255, 0.06);
+    background: rgba(255, 255, 255, 0.75);
   }
 }

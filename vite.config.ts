@@ -27,8 +27,8 @@ export default defineConfig({
         // browsers, some desktop installs).
         display_override: ['standalone', 'minimal-ui'],
         orientation: 'any',
-        background_color: '#0F1115',
-        theme_color: '#0F1115',
+        background_color: '#FFF5F8',
+        theme_color: '#FFF5F8',
         lang: 'en',
         dir: 'ltr',
         categories: ['photo', 'graphics', 'utilities'],
