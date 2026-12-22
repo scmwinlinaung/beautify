@@ -265,6 +265,53 @@ export function buildWarpParams(face: FaceData, retouch: RetouchState): WarpPara
     }
   }
 
+  if (retouch.chin > 0.001) {
+    // Double chin: lift the submental band up toward the jawline. Control
+    // points sit just below the jaw arc (strongest under the chin, fading
+    // toward the jaw angles), pulled back along the face axis — so the fix
+    // follows the head tilt, not image-vertical.
+    const vLen = Math.sqrt(vLen2);
+    const ax = vx / vLen;
+    const ay = vy / vLen;
+    const px = -ay;
+    const py = ax;
+    // Jaw angles: the widest oval points behind the chin (t 0.7..0.98).
+    let cornerL: [number, number] | null = null;
+    let cornerR: [number, number] | null = null;
+    let bestL = 0;
+    let bestR = 0;
+    for (let i = 0; i < face.oval.length; i += 2) {
+      const { q, t } = ovalInfo(face.oval[i]);
+      if (t < 0.7 || t > 0.98) continue;
+      const side = (q[0] - chin[0]) * px + (q[1] - chin[1]) * py;
+      if (side < 0 && -side > bestL) {
+        bestL = -side;
+        cornerL = q;
+      } else if (side > 0 && side > bestR) {
+        bestR = side;
+        cornerR = q;
+      }
+    }
+    const faceLen = pxToSq(face.faceHeightPx);
+    const lift = 0.16 * (retouch.chin / 100) * faceLen;
+    const depth = 0.08 * faceLen;
+    const radius = 1.6 * faceRadius;
+    const addLift = (q: [number, number], w: number) => {
+      push(
+        [q[0] + ax * depth, q[1] + ay * depth],
+        [-ax * lift * w, -ay * lift * w],
+        radius,
+      );
+    };
+    addLift(chin, 1);
+    for (const c of [cornerL, cornerR]) {
+      if (!c) continue;
+      for (const f of [0.4, 0.75]) {
+        addLift([chin[0] + (c[0] - chin[0]) * f, chin[1] + (c[1] - chin[1]) * f], 1 - 0.55 * f);
+      }
+    }
+  }
+
   if (retouch.nose > 0.001 && face.nosePts) {
     const bridgeX = toSq(face.nosePts.bridge)[0];
     const radius = 0.5 * pxToSq(face.nosePts.spanPx);

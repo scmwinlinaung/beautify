@@ -17,6 +17,7 @@ const SLIDERS: Record<Tab, { key: keyof RetouchState; label: string }[]> = {
     { key: 'slim', label: 'Slim' },
     { key: 'jaw', label: 'Jaw' },
     { key: 'cheek', label: 'Cheekbones' },
+    { key: 'chin', label: 'Double chin' },
     { key: 'forehead', label: 'Forehead' },
     { key: 'nose', label: 'Nose width' },
     { key: 'mouthWidth', label: 'Mouth width' },

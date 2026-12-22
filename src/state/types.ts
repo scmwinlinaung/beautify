@@ -41,6 +41,7 @@ export interface RetouchState {
   /** Face reshape */
   jaw: number;
   cheek: number;
+  chin: number;
   nose: number;
   mouthWidth: number;
   forehead: number;
@@ -89,6 +90,7 @@ export const NEUTRAL_RETOUCH: RetouchState = {
   slim: 0,
   jaw: 0,
   cheek: 0,
+  chin: 0,
   nose: 0,
   mouthWidth: 0,
   forehead: 0,
