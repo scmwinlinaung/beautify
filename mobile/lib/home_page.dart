@@ -165,7 +165,22 @@ class _HomePageState extends State<HomePage> {
             _loading = true;
             _failed = false;
           }),
-          onLoadStop: (_, _) => setState(() => _loading = false),
+          onLoadStop: (controller, url) async {
+            setState(() => _loading = false);
+            // WKWebView doesn't populate env(safe-area-inset-*) for page CSS
+            // like Safari does, so the app's topbar/dock would sit under the
+            // status bar. Inject the real insets as the CSS vars it reads.
+            final insets = MediaQuery.paddingOf(context);
+            await controller.evaluateJavascript(
+              source: '''
+                (function(){var s=document.documentElement.style;
+                  s.setProperty('--safe-top','${insets.top}px');
+                  s.setProperty('--safe-bottom','${insets.bottom}px');
+                  s.setProperty('--safe-left','${insets.left}px');
+                  s.setProperty('--safe-right','${insets.right}px');})();
+              ''',
+            );
+          },
           onReceivedError: _onReceivedError,
           onPermissionRequest: _onPermissionRequest,
           onDownloadStartRequest: _onDownloadRequest,
