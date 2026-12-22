@@ -11,3 +11,4 @@ public/icons/*.png
 
 .DS_Store
 *.local
+public/mediapipe/

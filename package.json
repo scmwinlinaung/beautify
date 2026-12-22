@@ -8,14 +8,15 @@
     "dev": "vite",
     "predev": "npm run fetch-models",
     "build": "tsc --noEmit && vite build",
-    "prebuild": "npm run fetch-models && npm run generate-icons",
+    "prebuild": "npm run fetch-models && npm run generate-icons && npm run copy-wasm",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint src",
     "fetch-models": "node scripts/fetch-models.mjs",
-    "generate-icons": "node scripts/generate-icons.mjs"
+    "generate-icons": "node scripts/generate-icons.mjs",
+    "copy-wasm": "node scripts/copy-wasm.mjs"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.5.0",

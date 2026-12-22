@@ -2,7 +2,6 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
-import { viteStaticCopy } from 'vite-plugin-static-copy';
 
 const base = process.env.VITE_BASE || '/';
 
@@ -10,16 +9,6 @@ export default defineConfig({
   base,
   plugins: [
     react(),
-    // Self-host the tasks-vision WASM so face tools work offline (MediaPipe's
-    // default FilesetResolver points at jsdelivr, which breaks offline use).
-    viteStaticCopy({
-      targets: [
-        {
-          src: 'node_modules/@mediapipe/tasks-vision/wasm/*',
-          dest: 'mediapipe/wasm',
-        },
-      ],
-    }),
     VitePWA({
       strategies: 'generateSW',
       registerType: 'prompt',
