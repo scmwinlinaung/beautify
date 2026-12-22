@@ -17,7 +17,10 @@ export function EditorScreen() {
       <div className="screen editor">
         <div className="editor__fallback">
           <p>This device doesn't support WebGL2, which Beautify needs for editing.</p>
-          <p className="editor__fallback-dim">Try a recent Chrome, Safari, or Firefox.</p>
+          <p className="editor__fallback-dim">
+            Try Safari, or in Chrome enable Settings → System → “Use graphics
+            acceleration” and relaunch.
+          </p>
         </div>
       </div>
     );
