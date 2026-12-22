@@ -5,6 +5,7 @@ import { rendererRef } from '../../hooks/useEditorRenderer';
 import { DEFAULT_EDIT_STATE } from '../../state/types';
 import { centerSquareRect } from '../../lib/image/crop';
 import { Slider } from '../editor/Slider';
+import { hScroll } from '../../lib/hScroll';
 
 export function FiltersTool() {
   const bitmap = useStore((s) => s.bitmap);
@@ -55,7 +56,7 @@ export function FiltersTool() {
 
   return (
     <div className="filters-tool">
-      <div className="filters-tool__strip">
+      <div className="filters-tool__strip" ref={hScroll}>
         <button className="filters-tool__item" onClick={() => pick(null)}>
           <span className="filters-tool__thumb filters-tool__thumb--none">None</span>
           <span className="filters-tool__name">None</span>

@@ -20,7 +20,7 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: calc(var(--safe-top) + 6px) 8px 6px;
+  padding: calc(var(--safe-top) + 6px) max(8px, var(--safe-right)) 6px max(8px, var(--safe-left));
   border-bottom: 1px solid var(--border);
   background: var(--bg);
 }
@@ -783,7 +783,8 @@
     justify-content: flex-start;
     align-items: center;
     gap: 4px;
-    padding: 12px 4px;
+    /* Left rail: respect the side home indicator / landscape notch. */
+    padding: 12px max(4px, var(--safe-right)) 12px max(4px, var(--safe-left));
     border-top: none;
     border-right: 1px solid var(--border);
   }
@@ -797,5 +798,20 @@
     max-height: none;
     border-top: none;
     border-left: 1px solid var(--border);
+    padding-right: max(16px, var(--safe-right));
+    padding-left: max(16px, var(--safe-left));
+  }
+}
+
+/* Short landscape (phones held sideways): give the canvas room by
+   slimming the bottom chrome. */
+@media (orientation: landscape) and (max-height: 460px) and (max-width: 1023.98px) {
+  .option-panel {
+    max-height: 34vh;
+  }
+
+  .tool-dock {
+    padding-top: 2px;
+    padding-bottom: calc(var(--safe-bottom) + 4px);
   }
 }

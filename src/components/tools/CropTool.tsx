@@ -3,6 +3,7 @@ import { hapticTap } from '../../lib/haptics';
 import { Icon } from '../common/Icon';
 import { clampCropRect, fitAspectCrop, rotateCropRect } from '../../lib/image/crop';
 import { DEFAULT_EDIT_STATE, type Rotation } from '../../state/types';
+import { hScroll } from '../../lib/hScroll';
 
 const ASPECTS: { label: string; v: number | null }[] = [
   { label: 'Free', v: null },
@@ -65,7 +66,7 @@ export function CropTool() {
 
   return (
     <div className="crop-tool">
-      <div className="crop-tool__aspects">
+      <div className="crop-tool__aspects" ref={hScroll}>
         {ASPECTS.map((a) => (
           <button key={a.label} className="chip" onClick={() => setAspect(a.v)}>
             {a.label}

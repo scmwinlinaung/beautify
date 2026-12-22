@@ -122,7 +122,7 @@
   display: flex;
   align-items: center;
   justify-content: space-around;
-  padding: 14px 24px calc(var(--safe-bottom) + 18px);
+  padding: 14px max(24px, var(--safe-right)) calc(var(--safe-bottom) + 18px) max(24px, var(--safe-left));
 }
 
 .camera-sheet__shutter {
