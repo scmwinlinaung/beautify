@@ -5,9 +5,9 @@
   --text: #f2f4f8;
   --text-dim: #9aa3af;
   --text-faint: #5c6470;
-  --accent: #ff4d6a;
-  --accent-soft: rgba(255, 77, 106, 0.16);
-  --blue: #5aa9f7;
+  --accent: #ff5d8f;
+  --accent-soft: rgba(255, 93, 143, 0.16);
+  --lav: #b39df2;
   --border: rgba(255, 255, 255, 0.08);
   --radius: 14px;
   --safe-top: env(safe-area-inset-top, 0px);
@@ -122,7 +122,7 @@ body {
 }
 
 .toast--error {
-  border-color: rgba(255, 77, 106, 0.4);
+  border-color: rgba(255, 93, 143, 0.4);
 }
 
 @keyframes toast-in {

@@ -46,7 +46,7 @@ class BeautifyApp extends StatelessWidget {
       theme: ThemeData(
         brightness: Brightness.dark,
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF5AA9F7),
+          seedColor: const Color(0xFFFF5D8F),
           brightness: Brightness.dark,
         ),
         scaffoldBackgroundColor: const Color(0xFF0E1116),
