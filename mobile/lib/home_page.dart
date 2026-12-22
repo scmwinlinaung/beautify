@@ -55,12 +55,13 @@ class _HomePageState extends State<HomePage> {
       canPop: false,
       onPopInvokedWithResult: _onPop,
       child: Scaffold(
-        // Matches the PWA background so the status-bar strip and any loading
-        // flash don't blink white.
-        backgroundColor: const Color(0xFF0E1116),
-        body: SafeArea(
-          child: _url == null ? _buildUrlEntry() : _buildWebView(),
-        ),
+        // Matches the PWA home backdrop so the loading flash and any edge
+        // strips stay in-brand (light pink, not black).
+        backgroundColor: const Color(0xFFFFF5F8),
+        // No SafeArea: the WebView runs edge-to-edge and the PWA pads itself
+        // via env(safe-area-inset-*) (viewport-fit=cover), like a standalone
+        // home-screen install.
+        body: _url == null ? _buildUrlEntry() : _buildWebView(),
       ),
     );
   }
@@ -91,7 +92,7 @@ class _HomePageState extends State<HomePage> {
             const SizedBox(height: 6),
             Text(
               'Enter the address of your Beautify web app',
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 13.5),
+              style: TextStyle(color: Colors.black.withValues(alpha: 0.55), fontSize: 13.5),
             ),
             const SizedBox(height: 24),
             TextField(
@@ -183,18 +184,18 @@ class _HomePageState extends State<HomePage> {
 
   Widget _buildErrorPanel() {
     return Container(
-      color: const Color(0xFF0E1116),
+      color: const Color(0xFFFFF5F8),
       alignment: Alignment.center,
       padding: const EdgeInsets.all(32),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.cloud_off, size: 48, color: Colors.white38),
+          const Icon(Icons.cloud_off, size: 48, color: Colors.black26),
           const SizedBox(height: 12),
           Text(
             'Could not load the page.\nCheck the address and your connection.',
             textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 14),
+            style: TextStyle(color: Colors.black.withValues(alpha: 0.7), fontSize: 14),
           ),
           const SizedBox(height: 20),
           FilledButton(onPressed: _reload, child: const Text('Retry')),

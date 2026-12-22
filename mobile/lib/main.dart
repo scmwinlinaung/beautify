@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 import 'home_page.dart';
@@ -32,6 +33,13 @@ Future<void> main() async {
     }
   }
 
+  // Dark glyphs on the light pink window (status bar / Android nav text).
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarBrightness: Brightness.light, // iOS: dark status text
+    statusBarIconBrightness: Brightness.dark, // Android: dark icons
+  ));
+
   runApp(const BeautifyApp());
 }
 
@@ -43,13 +51,14 @@ class BeautifyApp extends StatelessWidget {
     return MaterialApp(
       title: 'Beautify',
       debugShowCheckedModeBanner: false,
+      // Light pink window matching the PWA home — no black flash or bars.
       theme: ThemeData(
-        brightness: Brightness.dark,
+        brightness: Brightness.light,
         colorScheme: ColorScheme.fromSeed(
           seedColor: const Color(0xFFFF5D8F),
-          brightness: Brightness.dark,
+          brightness: Brightness.light,
         ),
-        scaffoldBackgroundColor: const Color(0xFF0E1116),
+        scaffoldBackgroundColor: const Color(0xFFFFF5F8),
       ),
       home: const HomePage(initialUrl: kBeautifyUrl),
     );
