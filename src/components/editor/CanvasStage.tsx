@@ -3,6 +3,7 @@ import { useStore } from '../../state/store';
 import { useEditorRenderer, rendererRef } from '../../hooks/useEditorRenderer';
 import { rectTToDisplay, rectDisplayToT, clampCropRect } from '../../lib/image/crop';
 import { CropOverlay } from '../crop/CropOverlay';
+import { BrushOverlay } from './BrushOverlay';
 
 const LONG_PRESS_MS = 200;
 
@@ -14,6 +15,9 @@ export function CanvasStage() {
   const compareHold = useStore((s) => s.compareHold);
   const setCompareHold = useStore((s) => s.setCompareHold);
   const cropping = useStore((s) => s.activeTool === 'crop');
+  const brushMode = useStore(
+    (s) => s.activeTool === 'retouch' && s.retouchTab === 'brush',
+  );
   const state = useStore((s) => s.state);
   const beginEdit = useStore((s) => s.beginEdit);
   const endEdit = useStore((s) => s.endEdit);
@@ -64,6 +68,7 @@ export function CanvasStage() {
             }}
           />
         )}
+        {brushMode && <BrushOverlay />}
       </div>
     </div>
   );

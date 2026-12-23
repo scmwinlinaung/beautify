@@ -76,6 +76,26 @@ export interface CutoutState {
   blur: number;
 }
 
+export type BrushType = 'smooth' | 'whiten' | 'paint' | 'blur' | 'erase';
+
+/** One finger-painted stroke. Points are T-space uv (source texture), so
+ *  strokes stay glued to image content across crop/rotate/flip. */
+export interface BrushStroke {
+  type: BrushType;
+  /** sRGB 0..1 — paint brush only. */
+  color?: [number, number, number];
+  /** Diameter as a fraction of display width. */
+  size: number;
+  /** 0..1 effect strength (per-stamp alpha). */
+  strength: number;
+  /** T-space uv points, decimated at capture time. */
+  points: [number, number][];
+}
+
+export interface BrushState {
+  strokes: BrushStroke[];
+}
+
 export interface EditState {
   crop: CropRect;
   rotation: Rotation;
@@ -86,6 +106,7 @@ export interface EditState {
   effects: EffectState;
   retouch: RetouchState;
   cutout: CutoutState;
+  brush: BrushState;
 }
 
 export const NEUTRAL_ADJUSTMENTS: Adjustments = {
@@ -158,6 +179,7 @@ export const DEFAULT_EDIT_STATE: EditState = {
   effects: { id: null, intensity: 100 },
   retouch: { ...NEUTRAL_RETOUCH },
   cutout: { enabled: false, backgroundId: null, feather: 30, blur: 50 },
+  brush: { strokes: [] },
 };
 
 export type ToolId = 'adjust' | 'filters' | 'effects' | 'crop' | 'retouch' | 'cutout';

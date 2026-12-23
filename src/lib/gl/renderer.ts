@@ -9,6 +9,7 @@ import {
   WARP_APPLY_FRAG,
   SKIN_FRAG,
   MAKEUP_FRAG,
+  BRUSH_FRAG,
   COMPOSITE_FRAG,
   COPY_FRAG,
   FX_EXTRACT_FRAG,
@@ -81,6 +82,13 @@ export class Renderer {
   private detailMaskSrc: TexImageSource | null = null;
   private makeupMaskTex: WebGLTexture | null = null;
   private makeupMaskSrc: TexImageSource | null = null;
+  /** Manual brush layers: effects (r=smooth g=whiten b=blur) + paint (rgb, a). */
+  private brushEffectsTex: WebGLTexture | null = null;
+  private brushEffectsSrc: TexImageSource | null = null;
+  private brushPaintTex: WebGLTexture | null = null;
+  private brushPaintSrc: TexImageSource | null = null;
+  private brushNeedsBlur = false;
+  private brushDims: [number, number] = [0, 0];
   private segMaskTex: WebGLTexture | null = null;
   private segMaskData: { data: Float32Array; w: number; h: number } | null = null;
   private warpParams: WarpParams | null = null;
@@ -136,6 +144,7 @@ export class Renderer {
       warpApply: new Program(g, QUAD_VERT, WARP_APPLY_FRAG),
       skin: new Program(g, QUAD_VERT, SKIN_FRAG),
       makeup: new Program(g, QUAD_VERT, MAKEUP_FRAG),
+      brush: new Program(g, QUAD_VERT, BRUSH_FRAG),
       composite: new Program(g, QUAD_VERT, COMPOSITE_FRAG),
       copy: new Program(g, QUAD_VERT, COPY_FRAG),
       bright: new Program(g, QUAD_VERT, FX_EXTRACT_FRAG),
@@ -164,6 +173,10 @@ export class Renderer {
   private handleRestored = () => {
     this.lost = false;
     // All GL objects are dead — recreate programs/quad, re-upload everything cached.
+    // Context state resets with the context: canvas-source uploads rely on
+    // UNPACK_FLIP_Y (set in the constructor), so it must be re-armed or every
+    // cached mask comes back vertically mirrored.
+    this.gl.pixelStorei(this.gl.UNPACK_FLIP_Y_WEBGL, true);
     this.fbos.reset();
     this.buildPrograms();
     this.setupQuad();
@@ -171,12 +184,18 @@ export class Renderer {
     this.skinMaskTex = null;
     this.detailMaskTex = null;
     this.makeupMaskTex = null;
+    this.brushEffectsTex = null;
+    this.brushPaintTex = null;
+    this.brushDims = [0, 0];
     this.segMaskTex = null;
     this.warpFieldFbo = null;
     if (this.sourceBitmap) this.setSource(this.sourceBitmap);
     if (this.skinMaskSrc) this.uploadSkinMask(this.skinMaskSrc);
     if (this.detailMaskSrc) this.uploadDetailMask(this.detailMaskSrc);
     if (this.makeupMaskSrc) this.uploadMakeupMask(this.makeupMaskSrc);
+    if (this.brushEffectsSrc || this.brushPaintSrc) {
+      this.setBrushMasks(this.brushEffectsSrc, this.brushPaintSrc, this.brushNeedsBlur);
+    }
     if (this.segMaskData) this.uploadSegMask(this.segMaskData.data, this.segMaskData.w, this.segMaskData.h);
     if (this.warpParams) this.updateWarpField(this.warpParams);
     this.requestRender();
@@ -256,6 +275,63 @@ export class Renderer {
     if (this.makeupMaskTex) this.gl.deleteTexture(this.makeupMaskTex);
     this.makeupMaskTex = null;
     this.makeupMaskSrc = null;
+    this.requestRender();
+  }
+
+  /**
+   * Manual brush layers. `effects` carries smooth/whiten/blur in rgb; `paint`
+   * carries the user's deposited color. Reuse the allocated textures when the
+   * canvas dims are unchanged (live painting re-uploads every frame).
+   */
+  setBrushMasks(
+    effects: TexImageSource | null,
+    paint: TexImageSource | null,
+    needsBlur: boolean,
+  ) {
+    const g = this.gl;
+    this.brushNeedsBlur = needsBlur;
+    const dims: [number, number] | null = effects
+      ? [(effects as HTMLCanvasElement).width, (effects as HTMLCanvasElement).height]
+      : paint
+        ? [(paint as HTMLCanvasElement).width, (paint as HTMLCanvasElement).height]
+        : null;
+    for (const [slot, src] of [
+      ['brushEffects', effects],
+      ['brushPaint', paint],
+    ] as const) {
+      if (!src) {
+        const texField = `${slot}Tex` as 'brushEffectsTex' | 'brushPaintTex';
+        const srcField = `${slot}Src` as 'brushEffectsSrc' | 'brushPaintSrc';
+        if (this[texField]) g.deleteTexture(this[texField]);
+        this[texField] = null;
+        this[srcField] = null;
+        continue;
+      }
+      const texField = `${slot}Tex` as 'brushEffectsTex' | 'brushPaintTex';
+      const srcField = `${slot}Src` as 'brushEffectsSrc' | 'brushPaintSrc';
+      if (!this[texField]) this[texField] = this.makeTex();
+      g.bindTexture(g.TEXTURE_2D, this[texField]);
+      if (dims && this.brushDims[0] === dims[0] && this.brushDims[1] === dims[1]) {
+        g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, g.RGBA, g.UNSIGNED_BYTE, src);
+      } else {
+        g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, g.RGBA, g.UNSIGNED_BYTE, src);
+      }
+      this[srcField] = src;
+    }
+    this.brushDims = dims ?? [0, 0];
+    this.requestRender();
+  }
+
+  clearBrushMasks() {
+    const g = this.gl;
+    if (this.brushEffectsTex) g.deleteTexture(this.brushEffectsTex);
+    if (this.brushPaintTex) g.deleteTexture(this.brushPaintTex);
+    this.brushEffectsTex = null;
+    this.brushPaintTex = null;
+    this.brushEffectsSrc = null;
+    this.brushPaintSrc = null;
+    this.brushNeedsBlur = false;
+    this.brushDims = [0, 0];
     this.requestRender();
   }
 
@@ -366,6 +442,10 @@ export class Renderer {
 
   get hasMakeupMask(): boolean {
     return !!this.makeupMaskTex;
+  }
+
+  get hasBrushMasks(): boolean {
+    return !!this.brushEffectsTex || !!this.brushPaintTex;
   }
 
   get hasSegMask(): boolean {
@@ -620,6 +700,48 @@ export class Renderer {
       }
     }
 
+    // Manual brush (finger retouch): after makeup so painted effects land on
+    // the fully retouched image. Runs its own fresh half-res blur of the
+    // post-makeup texture — the skin block's `blurred` is pre-makeup and often
+    // absent entirely (no face / no skin sliders), so it can't be reused here.
+    if (this.hasBrushMasks) {
+      let brushBlur = this.blackTex;
+      if (this.brushNeedsBlur) {
+        const bhw = Math.max(1, Math.round(w / 2));
+        const bhh = Math.max(1, Math.round(h / 2));
+        const sigmaTex = blurSigmaPx(0.6, w, h) * (bhw / w);
+        const iter = Math.max(1, Math.min(4, Math.ceil((sigmaTex / 2) ** 2)));
+        const sigmaPer = sigmaTex / Math.sqrt(iter);
+        let srcTex = cur;
+        for (let i = 0; i < iter; i++) {
+          const b1 = fs.get(g, 'blur1', bhw, bhh);
+          const b2 = fs.get(g, 'blur2', bhw, bhh);
+          this.drawPass(this.progs.blur, b1, bhw, bhh, [['u_tex', srcTex]], {
+            u_dir: [sigmaPer / bhw, 0],
+          });
+          this.drawPass(this.progs.blur, b2, bhw, bhh, [['u_tex', b1.tex]], {
+            u_dir: [0, sigmaPer / bhh],
+          });
+          srcTex = b2.tex;
+        }
+        brushBlur = srcTex;
+      }
+      const fK = fs.get(g, 'K', w, h);
+      this.drawPass(
+        this.progs.brush,
+        fK,
+        w,
+        h,
+        [
+          ['u_tex', cur],
+          ['u_fx', this.brushEffectsTex ?? this.blackTex],
+          ['u_paint', this.brushPaintTex ?? this.blackTex],
+          ['u_blur', brushBlur],
+        ],
+      );
+      cur = fK.tex;
+    }
+
     const maskTex = this.hasSegMask && this.segMaskTex ? this.segMaskTex : this.blackTex;
 
     // Portrait blur: multi-iteration half-res ping-pong for smooth bokeh
@@ -767,6 +889,9 @@ export class Renderer {
     if (this.sourceTex) g.deleteTexture(this.sourceTex);
     if (this.skinMaskTex) g.deleteTexture(this.skinMaskTex);
     if (this.detailMaskTex) g.deleteTexture(this.detailMaskTex);
+    if (this.makeupMaskTex) g.deleteTexture(this.makeupMaskTex);
+    if (this.brushEffectsTex) g.deleteTexture(this.brushEffectsTex);
+    if (this.brushPaintTex) g.deleteTexture(this.brushPaintTex);
     if (this.segMaskTex) g.deleteTexture(this.segMaskTex);
     g.deleteTexture(this.blackTex);
     if (this.vao) g.deleteVertexArray(this.vao);

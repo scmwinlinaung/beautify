@@ -117,3 +117,18 @@ export const BLUSH_COLORS: [number, number, number][] = [
   [0.76, 0.51, 0.63], // berry
   [0.72, 0.49, 0.59], // plum
 ];
+
+/** Paint-brush palette (sRGB 0..1), indexes into `brushColor` (uiSlice). */
+export const PAINT_COLORS: [number, number, number][] = [
+  [0.9, 0.25, 0.28], // red
+  [0.96, 0.55, 0.2], // orange
+  [0.95, 0.82, 0.25], // yellow
+  [0.35, 0.75, 0.35], // green
+  [0.2, 0.72, 0.7], // teal
+  [0.25, 0.5, 0.9], // blue
+  [0.6, 0.35, 0.85], // purple
+  [0.92, 0.5, 0.72], // pink
+  [0.55, 0.38, 0.28], // brown
+  [0.95, 0.95, 0.95], // white
+  [0.15, 0.15, 0.15], // black
+];

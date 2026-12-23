@@ -5,6 +5,7 @@ import { OptionPanel } from './OptionPanel';
 import { ToolDock } from './ToolDock';
 import { useFaceData } from '../../hooks/useFaceData';
 import { useSegData } from '../../hooks/useSegData';
+import { useBrushLayer } from '../../hooks/useBrushLayer';
 import './editor.css';
 
 export function EditorScreen() {
@@ -12,6 +13,7 @@ export function EditorScreen() {
   const glError = useStore((s) => s.glError);
   useFaceData();
   useSegData();
+  useBrushLayer();
 
   if (glFailed) {
     return (

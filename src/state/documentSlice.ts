@@ -58,6 +58,8 @@ export const documentSlice = (
       faceRetry: 0,
       screen: 'editor',
       activeTool: null,
+      // Brush strokes are image-anchored — never carry them onto a new photo.
+      state: { ...get().state, brush: { strokes: [] } },
     });
   },
 

@@ -231,6 +231,14 @@
   cursor: move;
 }
 
+.brush-overlay {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  z-index: 5;
+  cursor: crosshair;
+}
+
 .crop-overlay__rect {
   position: absolute;
   box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.55);
@@ -557,6 +565,19 @@
   padding: 10px 16px;
   border-radius: 18px;
   cursor: pointer;
+}
+
+.retouch-tool__auto:disabled,
+.retouch-tool__reset:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.retouch-tool__hint {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--text-dim);
+  text-align: center;
 }
 
 .retouch-tool__tabs {
