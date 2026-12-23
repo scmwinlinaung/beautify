@@ -19,6 +19,7 @@ export function useFaceData() {
   const faceModel = useStore((s) => s.faceModel);
   const setFaceModel = useStore((s) => s.setFaceModel);
   const setFaceDetected = useStore((s) => s.setFaceDetected);
+  const faceRetry = useStore((s) => s.faceRetry);
   const bitmap = useStore((s) => s.bitmap);
   const width = useStore((s) => s.width);
   const height = useStore((s) => s.height);
@@ -79,8 +80,11 @@ export function useFaceData() {
             r.updateWarpField(null);
           }
           r.requestRender();
-        } catch {
-          if (!cancelled) setFaceDetected(false);
+        } catch (e) {
+          if (!cancelled) {
+            console.error('[retouch] face detection failed', e);
+            setFaceDetected('error');
+          }
         }
       })();
     }, DETECT_DEBOUNCE_MS);
@@ -88,7 +92,7 @@ export function useFaceData() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [bitmap, width, height, geometryVersion, faceModel, setFaceDetected]);
+  }, [bitmap, width, height, geometryVersion, faceModel, faceRetry, setFaceDetected]);
 
   // Slider-driven warp-field refresh (uniform rebuild only — no re-detection).
   useEffect(() => {

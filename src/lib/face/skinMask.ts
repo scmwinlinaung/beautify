@@ -111,6 +111,11 @@ export function refineSkinMask(skin: SkinProb, face: FaceData): HTMLCanvasElemen
   const pc = prob.getContext('2d')!;
   const img = pc.createImageData(skin.w, skin.h);
   for (let i = 0; i < skin.data.length; i++) {
+    // Opaque white RGB (premultiplication-safe) with the skin confidence in
+    // alpha — the skin pass samples the alpha channel.
+    img.data[i * 4] = 255;
+    img.data[i * 4 + 1] = 255;
+    img.data[i * 4 + 2] = 255;
     img.data[i * 4 + 3] = Math.round(Math.min(1, Math.max(0, skin.data[i])) * 255);
   }
   pc.putImageData(img, 0, 0);

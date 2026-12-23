@@ -46,6 +46,10 @@ const WARP_FIELD_SIZE = 160;
 /** Max face-warp control points — keep in sync with warpField.frag.glsl.
  *  40 stays within the guaranteed gl_MaxFragmentUniformVectors budget. */
 export const MAX_CTRL = 40;
+/** RGBA8 warp-field encode range (uv units). Without EXT_color_buffer_float
+ *  the field stores disp/scale*0.5+0.5; scale keeps 1 LSB ≈ 0.6 px at 1200px
+ *  instead of ~9 px. Must match u_scale in warpField/warpApply. */
+export const WARP_FIELD_SCALE = 0.06;
 const COMPARE_SPEED = 0.14; // fraction per frame — ~150ms at 60fps
 
 /**
@@ -316,6 +320,7 @@ export class Renderer {
       g.uniform1fv(prog.u('u_eyeR[0]'), eyeR);
     }
     g.uniform1f(prog.u('u_encode'), this.hasFloatColor ? 0 : 1);
+    g.uniform1f(prog.u('u_scale'), WARP_FIELD_SCALE);
     g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
     g.bindFramebuffer(g.FRAMEBUFFER, null);
     this.requestRender();
@@ -489,30 +494,40 @@ export class Renderer {
           ['u_tex', cur],
           ['u_field', this.warpFieldFbo.tex],
         ],
-        { u_encode: this.hasFloatColor ? 0 : 1 },
+        { u_encode: this.hasFloatColor ? 0 : 1, u_scale: WARP_FIELD_SCALE },
       );
       cur = fC.tex;
     }
     if (this.hasSkinMask && (rt.smoothing > 0 || rt.faceBrightness > 0 || rt.teeth > 0 || rt.darkCircle > 0) && this.skinMaskTex) {
       const hw = Math.max(1, Math.round(w / 2));
       const hh = Math.max(1, Math.round(h / 2));
-      const sigma = blurSigmaPx(rt.smoothing / 100, w, h);
-      const fH1 = fs.get(g, 'blur1', hw, hh);
-      const fH2 = fs.get(g, 'blur2', hw, hh);
-      this.drawPass(this.progs.blur, fH1, hw, hh, [['u_tex', cur]], {
-        u_dir: [sigma / w, 0],
-      });
-      this.drawPass(this.progs.blur, fH2, hw, hh, [['u_tex', fH1.tex]], {
-        u_dir: [0, sigma / h],
-      });
+      // Sigma in half-res texels, split across iterations so each pass stays
+      // within the 5-tap kernel's valid range (a single pass ghosts at high
+      // smoothing). Same sigma-split pattern as the bokeh path below.
+      const sigmaTex = blurSigmaPx(rt.smoothing / 100, w, h) * (hw / w);
+      const iter = Math.max(1, Math.min(4, Math.ceil((sigmaTex / 2) ** 2)));
+      const sigmaPer = sigmaTex / Math.sqrt(iter);
+      let blurred = cur;
+      for (let i = 0; i < iter; i++) {
+        const fH1 = fs.get(g, 'blur1', hw, hh);
+        const fH2 = fs.get(g, 'blur2', hw, hh);
+        this.drawPass(this.progs.blur, fH1, hw, hh, [['u_tex', blurred]], {
+          u_dir: [sigmaPer / hw, 0],
+        });
+        this.drawPass(this.progs.blur, fH2, hw, hh, [['u_tex', fH1.tex]], {
+          u_dir: [0, sigmaPer / hh],
+        });
+        blurred = fH2.tex;
+      }
       const fD = fs.get(g, 'D', w, h);
       const skinTextures: [string, WebGLTexture][] = [
         ['u_sharp', cur],
-        ['u_blur', fH2.tex],
+        ['u_blur', blurred],
         ['u_mask', this.skinMaskTex],
       ];
       if (this.detailMaskTex) skinTextures.push(['u_detail', this.detailMaskTex]);
       this.drawPass(this.progs.skin, fD, w, h, skinTextures, {
+        u_texel: [1 / w, 1 / h],
         u_smooth: rt.smoothing / 100,
         u_bright: rt.faceBrightness / 100,
         u_teeth: rt.teeth / 100,

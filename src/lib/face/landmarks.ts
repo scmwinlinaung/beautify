@@ -1,5 +1,6 @@
 import type { EditState, CropRect, Rotation, RetouchState } from '../../state/types';
 import { MAX_CTRL, type WarpParams } from '../gl/renderer';
+import { loadFaceLandmarker, retryFaceLandmarkerOnCpu } from './faceLandmarker';
 
 /**
  * Canonical MediaPipe FaceMesh topology (public model-output indices).
@@ -76,6 +77,31 @@ function turnPoint(p: [number, number]): [number, number] {
   return [1 - p[1], p[0]];
 }
 
+/** Circular box smoothing over a closed ring (the oval wraps
+ *  forehead→chin→forehead, so the window also blends across the seam).
+ *  box(win) applied `passes` times ≈ a gaussian of σ ≈ win·√(2·passes/3). */
+export function smoothClosed(
+  vals: [number, number][],
+  win: number,
+  passes: number,
+): [number, number][] {
+  const n = vals.length;
+  let a = vals;
+  for (let p = 0; p < passes; p++) {
+    a = a.map((_, i) => {
+      let x = 0;
+      let y = 0;
+      for (let j = -win; j <= win; j++) {
+        const v = a[(i + j + n) % n];
+        x += v[0];
+        y += v[1];
+      }
+      return [x / (2 * win + 1), y / (2 * win + 1)] as [number, number];
+    });
+  }
+  return a;
+}
+
 function flipPoint(p: [number, number], flipH: boolean, flipV: boolean): [number, number] {
   return [flipH ? 1 - p[0] : p[0], flipV ? 1 - p[1] : p[1]];
 }
@@ -100,6 +126,22 @@ function clampCrop(crop: CropRect): CropRect {
 }
 
 /**
+ * detect() with one CPU-delegate retry when the GPU delegate throws at
+ * detect-time (some iOS WKWebViews create the GPU instance fine, then fail
+ * on the first inference).
+ */
+async function detectWithRetry(canvas: HTMLCanvasElement) {
+  let landmarker = await loadFaceLandmarker();
+  try {
+    return landmarker.detect(canvas);
+  } catch (e) {
+    console.warn('[retouch] GPU face detect failed, retrying on CPU', e);
+    landmarker = await retryFaceLandmarkerOnCpu();
+    return landmarker.detect(canvas);
+  }
+}
+
+/**
  * Detects the face on a ≤640px snapshot of the crop region (unrotated) and maps
  * all landmarks into display uv. Returns null when no face is present.
  */
@@ -109,9 +151,6 @@ export async function detectFaceData(
   srcW: number,
   srcH: number,
 ): Promise<FaceDetection> {
-  const { loadFaceLandmarker } = await import('./faceLandmarker');
-  const landmarker = await loadFaceLandmarker();
-
   const crop = clampCrop(state.crop);
   const cw = Math.max(1, Math.round(crop.w * srcW));
   const ch = Math.max(1, Math.round(crop.h * srcH));
@@ -135,7 +174,7 @@ export async function detectFaceData(
     dh,
   );
 
-  const result = landmarker.detect(canvas);
+  const result = await detectWithRetry(canvas);
   const lms: Landmark[] | undefined = result.faceLandmarks?.[0];
   if (!lms || lms.length === 0) return null;
 
@@ -214,7 +253,7 @@ export function buildWarpParams(face: FaceData, retouch: RetouchState): WarpPara
   const vx = chin[0] - forehead[0];
   const vy = chin[1] - forehead[1];
   const vLen2 = vx * vx + vy * vy || 1;
-  const faceRadius = 0.16 * pxToSq(face.faceWidthPx);
+  const faceRadius = 0.38 * pxToSq(face.faceWidthPx);
 
   // Axis parameter + inward vector for an oval point.
   const ovalInfo = (p: [number, number]) => {
@@ -232,36 +271,47 @@ export function buildWarpParams(face: FaceData, retouch: RetouchState): WarpPara
     retouch.cheek > 0 ||
     retouch.forehead > 0;
   if (anyReshape) {
-    // Every other oval point; slim+jaw+cheek+forehead contributions MERGE into
-    // one delta per point (identical src+radius would double-sum in the field).
-    for (let i = 0; i < face.oval.length; i += 2) {
-      const { t, inward } = ovalInfo(face.oval[i]);
+    // Slim+jaw+cheek+forehead contributions MERGE into one dense delta per
+    // oval point, the ring is smoothed circularly (the oval is a closed loop,
+    // so the filter also bridges the forehead wrap seam), then every other
+    // point is pushed with a wide radius — the contour moves as one coherent
+    // curve instead of scalloping between moved/unmoved neighbors.
+    const deltas: [number, number][] = face.oval.map((p) => {
+      const { t, inward } = ovalInfo(p);
       let d: [number, number] = [0, 0];
-      let moved = false;
       if (retouch.slim > 0.001) {
         // Overall narrowing: near-zero at temples, strongest at the jaw.
         const k = 0.38 * (retouch.slim / 100) * (0.22 + 0.78 * t * t);
         d = [d[0] + inward[0] * k, d[1] + inward[1] * k];
-        moved = true;
       }
       if (retouch.jaw > 0.001 && t > 0.6) {
         const k = 0.5 * (retouch.jaw / 100) * ((t - 0.6) / 0.4);
         d = [d[0] + inward[0] * k, d[1] + inward[1] * k];
-        moved = true;
       }
       if (retouch.cheek > 0.001 && t > 0.15 && t < 0.5) {
         // Horizontal-only cheekbone narrowing.
         const k = 0.3 * (retouch.cheek / 100) * (1 - Math.abs((t - 0.32) / 0.18));
         d = [d[0] + inward[0] * k, d[1]];
-        moved = true;
       }
       if (retouch.forehead > 0.001 && t < 0.12) {
         // Pull the hairline down toward the eye midpoint.
         const k = 0.45 * (retouch.forehead / 100) * (1 - t / 0.12);
         d = [d[0] + vx * k, d[1] + vy * k];
-        moved = true;
       }
-      if (moved) push(face.oval[i], d, faceRadius);
+      return d;
+    });
+    const smoothed = smoothClosed(deltas, 3, 2);
+    // Displacement clamp — keeps extreme slider values from tearing hair /
+    // background right at the contour.
+    const maxDisp = 0.055 * pxToSq(face.faceWidthPx);
+    for (let i = 0; i < smoothed.length; i += 2) {
+      let [dx, dy] = smoothed[i];
+      const mag = Math.hypot(dx, dy);
+      if (mag > maxDisp) {
+        dx *= maxDisp / mag;
+        dy *= maxDisp / mag;
+      }
+      if (mag > 1e-5) push(face.oval[i], [dx, dy], faceRadius);
     }
   }
 
@@ -295,7 +345,7 @@ export function buildWarpParams(face: FaceData, retouch: RetouchState): WarpPara
     const faceLen = pxToSq(face.faceHeightPx);
     const lift = 0.16 * (retouch.chin / 100) * faceLen;
     const depth = 0.08 * faceLen;
-    const radius = 1.6 * faceRadius;
+    const radius = 1.2 * faceRadius;
     const addLift = (q: [number, number], w: number) => {
       push(
         [q[0] + ax * depth, q[1] + ay * depth],

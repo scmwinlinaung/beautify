@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildWarpParams } from './landmarks';
+import { buildWarpParams, smoothClosed } from './landmarks';
 import type { FaceData } from './landmarks';
 import { MAX_CTRL } from '../gl/renderer';
 import { NEUTRAL_RETOUCH, type RetouchState } from '../../state/types';
@@ -101,5 +101,39 @@ describe('buildWarpParams double chin', () => {
       }),
     );
     expect(ctrl.length).toBeLessThanOrEqual(MAX_CTRL);
+  });
+
+  it('smooths moved/unmoved alternation on the contour ring (no scalloping)', () => {
+    // The scalloping regression shape: odd ring indices hold a full delta,
+    // even ones zero (moved/unmoved alternation). After smoothing, adjacent
+    // points must differ by well under the full delta.
+    const big: [number, number] = [0.01, -0.004];
+    const alternated = Array.from({ length: 36 }, (_, i) =>
+      i % 2 === 0 ? big : ([0, 0] as [number, number]),
+    );
+    const smoothed = smoothClosed(alternated, 3, 2);
+    for (let i = 0; i < smoothed.length - 1; i++) {
+      const diff = Math.hypot(
+        smoothed[i][0] - smoothed[i + 1][0],
+        smoothed[i][1] - smoothed[i + 1][1],
+      );
+      expect(diff).toBeLessThan(0.3 * Math.hypot(big[0], big[1]));
+    }
+    // And the mean is preserved (smoothing must not shrink the reshape).
+    const mean = smoothed.reduce(
+      (a, [x, y]) => [a[0] + x / smoothed.length, a[1] + y / smoothed.length],
+      [0, 0],
+    );
+    expect(mean[0]).toBeCloseTo(big[0] / 2, 5);
+    expect(mean[1]).toBeCloseTo(big[1] / 2, 5);
+  });
+
+  it('keeps slim deltas below the background-tear clamp', () => {
+    const face = makeFace();
+    const { ctrl } = buildWarpParams(face, retouch({ slim: 100 }));
+    const maxDisp = 0.055 * (face.faceWidthPx / face.displayH);
+    for (const c of ctrl) {
+      expect(Math.hypot(c.delta[0], c.delta[1])).toBeLessThanOrEqual(maxDisp + 1e-9);
+    }
   });
 });

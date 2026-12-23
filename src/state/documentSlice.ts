@@ -7,17 +7,21 @@ export interface DocumentSlice {
   width: number;
   height: number;
   status: 'empty' | 'decoding' | 'ready' | 'error';
-  /** null until face detection has run at least once. */
-  faceDetected: boolean | null;
+  /** null until face detection has run; 'error' when detection threw. */
+  faceDetected: boolean | 'error' | null;
   /** null until subject segmentation has run at least once. */
   subjectDetected: boolean | null;
+  /** Bumped by retryFaceDetection — re-triggers the detection effect. */
+  faceRetry: number;
 
   importFile(file: File): Promise<void>;
   /** Opens the editor with an already-decoded bitmap (camera capture path). */
   importBitmap(bitmap: ImageBitmap): void;
   closeDocument(): void;
-  setFaceDetected(detected: boolean): void;
+  setFaceDetected(detected: boolean | 'error'): void;
   setSubjectDetected(detected: boolean): void;
+  /** Clears the failed state and re-runs detection. */
+  retryFaceDetection(): void;
 }
 
 export const documentSlice = (
@@ -30,6 +34,7 @@ export const documentSlice = (
   status: 'empty',
   faceDetected: null,
   subjectDetected: null,
+  faceRetry: 0,
 
   importFile: async (file) => {
     set({ status: 'decoding' });
@@ -50,6 +55,7 @@ export const documentSlice = (
       status: 'ready',
       faceDetected: null,
       subjectDetected: null,
+      faceRetry: 0,
       screen: 'editor',
       activeTool: null,
     });
@@ -65,6 +71,7 @@ export const documentSlice = (
       status: 'empty',
       faceDetected: null,
       subjectDetected: null,
+      faceRetry: 0,
       screen: 'home',
       activeTool: null,
     });
@@ -72,4 +79,6 @@ export const documentSlice = (
 
   setFaceDetected: (detected) => set({ faceDetected: detected }),
   setSubjectDetected: (detected) => set({ subjectDetected: detected }),
+  retryFaceDetection: () =>
+    set({ faceDetected: null, faceRetry: get().faceRetry + 1 }),
 });

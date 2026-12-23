@@ -13,8 +13,10 @@ uniform int u_eyeCount;
 uniform vec2 u_eyeC[2];
 uniform float u_eyeScale[2];
 uniform float u_eyeR[2];
-/** 1 when the field target is RGBA8 (no float-color ext): encode disp*0.5+0.5. */
+/** 1 when the field target is RGBA8 (no float-color ext): encode disp/scale. */
 uniform float u_encode;
+/** RGBA8 encode range — matches WARP_FIELD_SCALE in renderer.ts. */
+uniform float u_scale;
 /** Display-space width/height. */
 uniform float u_aspect;
 
@@ -49,6 +51,6 @@ void main() {
 
   // Back to uv units (x compensates for the aspect stretch).
   vec2 e = vec2(disp.x / u_aspect, disp.y);
-  if (u_encode > 0.5) e = e * 0.5 + 0.5;
+  if (u_encode > 0.5) e = clamp(e / u_scale, -1.0, 1.0) * 0.5 + 0.5;
   outColor = vec4(e, 0.0, 1.0);
 }

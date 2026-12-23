@@ -37,6 +37,7 @@ export function RetouchTool() {
   const faceModel = useStore((s) => s.faceModel);
   const setFaceModel = useStore((s) => s.setFaceModel);
   const faceDetected = useStore((s) => s.faceDetected);
+  const retryFaceDetection = useStore((s) => s.retryFaceDetection);
   const retouch = useStore((s) => s.state.retouch);
   const setEditDirect = useStore((s) => s.setEditDirect);
   const beginEdit = useStore((s) => s.beginEdit);
@@ -75,6 +76,26 @@ export function RetouchTool() {
         >
           Retry
         </button>
+      </div>
+    );
+  }
+
+  if (faceDetected === 'error') {
+    return (
+      <div className="retouch-status">
+        <span>Face check failed on this device.</span>
+        <button className="retouch-status__retry" onClick={retryFaceDetection}>
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  if (faceDetected === null) {
+    return (
+      <div className="retouch-status">
+        <span className="retouch-status__spinner" />
+        <span>Looking for a face…</span>
       </div>
     );
   }
