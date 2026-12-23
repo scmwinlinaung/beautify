@@ -824,3 +824,18 @@
     padding-bottom: calc(var(--safe-bottom) + 4px);
   }
 }
+
+/* No-face diagnostics: message, self-test button and result stacked. */
+.retouch-status--stacked {
+  flex-direction: column;
+  gap: 14px;
+}
+
+.retouch-status__detail {
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.retouch-status__detail--fail {
+  color: #ff8b8b;
+}

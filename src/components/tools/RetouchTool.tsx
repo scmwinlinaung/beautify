@@ -43,6 +43,9 @@ export function RetouchTool() {
   const beginEdit = useStore((s) => s.beginEdit);
   const endEdit = useStore((s) => s.endEdit);
   const [tab, setTab] = useState<Tab>('face');
+  const [selfTest, setSelfTest] = useState<
+    { state: 'running' } | { state: 'pass' | 'fail'; message: string } | null
+  >(null);
 
   const hasFace = faceDetected === true;
   const loading = faceModel === 'idle' || faceModel === 'loading';
@@ -102,11 +105,43 @@ export function RetouchTool() {
 
   if (!hasFace) {
     return (
-      <div className="retouch-status">
+      <div className="retouch-status retouch-status--stacked">
         <span>
           No face detected — try a photo where the face is upright and fills
           more of the frame.
         </span>
+        {selfTest === null ? (
+          <button
+            className="retouch-status__retry"
+            onClick={() => {
+              setSelfTest({ state: 'running' });
+              void import('../../lib/face/landmarks')
+                .then(({ runFaceSelfTest }) => runFaceSelfTest())
+                .then((r) =>
+                  setSelfTest({
+                    state: r.ok ? 'pass' : 'fail',
+                    message: r.detail,
+                  }),
+                )
+                .catch((e) => {
+                  console.error('[retouch] self-test failed to run', e);
+                  setSelfTest({ state: 'fail', message: 'Self-test failed to run.' });
+                });
+            }}
+          >
+            Run face self-test
+          </button>
+        ) : selfTest.state === 'running' ? (
+          <span className="retouch-status__spinner" />
+        ) : (
+          <span
+            className={`retouch-status__detail${
+              selfTest.state === 'fail' ? ' retouch-status__detail--fail' : ''
+            }`}
+          >
+            {selfTest.message}
+          </span>
+        )}
       </div>
     );
   }

@@ -1,6 +1,14 @@
-import type { EditState, CropRect, Rotation, RetouchState } from '../../state/types';
+import type { CropRect, Rotation, RetouchState } from '../../state/types';
 import { MAX_CTRL, type WarpParams } from '../gl/renderer';
 import { loadFaceLandmarker, retryFaceLandmarkerOnCpu } from './faceLandmarker';
+
+/** EditState fields the detector reads — the self-test passes a plain stub. */
+export interface DetectFrame {
+  crop: CropRect;
+  rotation: Rotation;
+  flipH: boolean;
+  flipV: boolean;
+}
 
 /**
  * Canonical MediaPipe FaceMesh topology (public model-output indices).
@@ -143,40 +151,42 @@ async function detectWithRetry(canvas: HTMLCanvasElement) {
 
 /**
  * Detects the face and maps all landmarks into display uv. Returns null when
- * no attempt finds a face. Beyond the straight ≤640px snapshot it retries
- * rotated 90° (EXIF double-rotation makes upright photos sideways to the
- * detector) and on a center zoom (small faces in a big frame) — the extra
- * attempts only run when the previous one finds nothing.
+ * no attempt finds a face. Beyond the straight ≤640px snapshot it retries all
+ * four rotations (EXIF double-rotation makes upright photos sideways or
+ * upside-down to the detector) plus a center zoom for small faces in a big
+ * frame — each attempt only runs when the previous ones find nothing.
  */
 export async function detectFaceData(
   bitmap: ImageBitmap,
-  state: EditState,
+  frame: DetectFrame,
   srcW: number,
   srcH: number,
 ): Promise<FaceDetection> {
-  const straight = await detectAttempt(bitmap, state, srcW, srcH, false, 1);
-  if (straight) return straight;
-  console.info('[retouch] no face straight — retrying rotated 90°');
-  const rotated = await detectAttempt(bitmap, state, srcW, srcH, true, 1);
-  if (rotated) return rotated;
-  console.info('[retouch] no face rotated — retrying center zoom');
-  return detectAttempt(bitmap, state, srcW, srcH, false, 0.5);
+  for (const quarterTurns of [0, 1, 2, 3]) {
+    const found = await detectAttempt(bitmap, frame, srcW, srcH, quarterTurns, 1);
+    if (found) return found;
+    if (quarterTurns > 0) console.info(`[retouch] no face at ${quarterTurns * 90}°`);
+  }
+  console.info('[retouch] no face at any rotation — retrying center zoom');
+  const zoomed = await detectAttempt(bitmap, frame, srcW, srcH, 0, 0.5);
+  if (zoomed) return zoomed;
+  return detectAttempt(bitmap, frame, srcW, srcH, 1, 0.5);
 }
 
 /**
- * One detection pass: draws the crop region (optionally rotated 90° CW and/or
- * zoomed to the center `zoom` fraction) into a ≤640px canvas, detects, and
- * maps landmarks back into full-crop uv before building FaceData.
+ * One detection pass: draws the crop region (rotated by quarterTurns·90° CW
+ * and/or zoomed to the center `zoom` fraction) into a ≤640px canvas, detects,
+ * and maps landmarks back into full-crop uv before building FaceData.
  */
 async function detectAttempt(
   bitmap: ImageBitmap,
-  state: EditState,
+  frame: DetectFrame,
   srcW: number,
   srcH: number,
-  rotate90: boolean,
+  quarterTurns: number,
   zoom: number,
 ): Promise<FaceDetection> {
-  const crop = clampCrop(state.crop);
+  const crop = clampCrop(frame.crop);
   const cw = Math.max(1, Math.round(crop.w * srcW));
   const ch = Math.max(1, Math.round(crop.h * srcH));
   // Center zoom sub-rect (uv margins so zoom=1 is the identity mapping).
@@ -191,43 +201,58 @@ async function detectAttempt(
 
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-  if (rotate90) {
+  if (quarterTurns % 2 === 1) {
     canvas.width = dh;
     canvas.height = dw;
-    ctx.translate(dh, 0);
-    ctx.rotate(Math.PI / 2);
-    ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, dw, dh);
   } else {
     canvas.width = dw;
     canvas.height = dh;
-    ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, dw, dh);
   }
+  const turns = ((quarterTurns % 4) + 4) % 4;
+  if (turns === 1) {
+    ctx.translate(dh, 0);
+    ctx.rotate(Math.PI / 2);
+  } else if (turns === 2) {
+    ctx.translate(dw, dh);
+    ctx.rotate(Math.PI);
+  } else if (turns === 3) {
+    ctx.translate(0, dw);
+    ctx.rotate(-Math.PI / 2);
+  }
+  ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, dw, dh);
 
   const result = await detectWithRetry(canvas);
   const lms: Landmark[] | undefined = result.faceLandmarks?.[0];
   if (!lms || lms.length === 0) return null;
 
   // Landmarks are normalized to the detection canvas; map back into crop uv
-  // (undo the 90° CW canvas rotation, then the center zoom).
+  // (undo the canvas rotation, then the center zoom).
   const toCropUv = (i: number): [number, number] => {
     let u = lms[i].x;
     let v = lms[i].y;
-    if (rotate90) {
+    if (turns === 1) {
       const prevU = u;
       u = v;
       v = 1 - prevU;
+    } else if (turns === 2) {
+      u = 1 - u;
+      v = 1 - v;
+    } else if (turns === 3) {
+      const prevU = u;
+      u = 1 - v;
+      v = prevU;
     }
     return [crop.x + crop.w * (margin + u * zoom), crop.y + crop.h * (margin + v * zoom)];
   };
   // Display px == crop px in magnitude (rotation/flips preserve length).
-  const rot = state.rotation;
+  const rot = frame.rotation;
   const displayW = rot === 90 || rot === 270 ? ch : cw;
   const displayH = rot === 90 || rot === 270 ? cw : ch;
 
   const distPx = (a: [number, number], b: [number, number]) =>
     Math.hypot((a[0] - b[0]) * cw, (a[1] - b[1]) * ch);
 
-  const map = (i: number) => cropUvToDisplay(toCropUv(i), rot, state.flipH, state.flipV);
+  const map = (i: number) => cropUvToDisplay(toCropUv(i), rot, frame.flipH, frame.flipV);
   const oval = FACE_OVAL.map((i) => map(i));
 
   const avg = (idx: number[]) => {
@@ -237,7 +262,7 @@ async function detectAttempt(
       x += lms[i].x;
       y += lms[i].y;
     }
-    return cropUvToDisplay([x / idx.length, y / idx.length], rot, state.flipH, state.flipV);
+    return cropUvToDisplay([x / idx.length, y / idx.length], rot, frame.flipH, frame.flipV);
   };
 
   const eyeA = lms.length > IRIS_L ? map(IRIS_L) : avg(EYE_L_CORNERS);
@@ -431,4 +456,36 @@ export function buildWarpParams(face: FaceData, retouch: RetouchState): WarpPara
   }
 
   return params;
+}
+
+export interface FaceSelfTestResult {
+  /** The detector found the bundled test face on this device. */
+  ok: boolean;
+  /** Short human-readable outcome for the diagnostics row. */
+  detail: string;
+}
+
+/**
+ * Runs the full detection cascade on a bundled known-good face so the
+ * no-face screen can tell "the model is broken on this device" apart from
+ * "this particular photo has no detectable face".
+ */
+export async function runFaceSelfTest(): Promise<FaceSelfTestResult> {
+  const res = await fetch(`${import.meta.env.BASE_URL}selftest-face.png`);
+  if (!res.ok) throw new Error(`self-test asset missing (HTTP ${res.status})`);
+  const bitmap = await createImageBitmap(await res.blob());
+  try {
+    const frame: DetectFrame = {
+      crop: { x: 0, y: 0, w: 1, h: 1 },
+      rotation: 0,
+      flipH: false,
+      flipV: false,
+    };
+    const face = await detectFaceData(bitmap, frame, bitmap.width, bitmap.height);
+    return face
+      ? { ok: true, detail: 'Model works — the issue is this photo.' }
+      : { ok: false, detail: 'Model broken on this device.' };
+  } finally {
+    bitmap.close();
+  }
 }
