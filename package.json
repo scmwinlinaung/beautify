@@ -1,7 +1,7 @@
 {
   "name": "beautify",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "type": "module",
   "description": "Free mobile-first PWA photo editor — filters, retouch, background removal. Fully client-side.",
   "scripts": {

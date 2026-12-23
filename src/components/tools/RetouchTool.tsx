@@ -103,7 +103,10 @@ export function RetouchTool() {
   if (!hasFace) {
     return (
       <div className="retouch-status">
-        <span>No face detected in this crop — face tools are off.</span>
+        <span>
+          No face detected — try a photo where the face is upright and fills
+          more of the frame.
+        </span>
       </div>
     );
   }

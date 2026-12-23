@@ -142,8 +142,11 @@ async function detectWithRetry(canvas: HTMLCanvasElement) {
 }
 
 /**
- * Detects the face on a ≤640px snapshot of the crop region (unrotated) and maps
- * all landmarks into display uv. Returns null when no face is present.
+ * Detects the face and maps all landmarks into display uv. Returns null when
+ * no attempt finds a face. Beyond the straight ≤640px snapshot it retries
+ * rotated 90° (EXIF double-rotation makes upright photos sideways to the
+ * detector) and on a center zoom (small faces in a big frame) — the extra
+ * attempts only run when the previous one finds nothing.
  */
 export async function detectFaceData(
   bitmap: ImageBitmap,
@@ -151,36 +154,71 @@ export async function detectFaceData(
   srcW: number,
   srcH: number,
 ): Promise<FaceDetection> {
+  const straight = await detectAttempt(bitmap, state, srcW, srcH, false, 1);
+  if (straight) return straight;
+  console.info('[retouch] no face straight — retrying rotated 90°');
+  const rotated = await detectAttempt(bitmap, state, srcW, srcH, true, 1);
+  if (rotated) return rotated;
+  console.info('[retouch] no face rotated — retrying center zoom');
+  return detectAttempt(bitmap, state, srcW, srcH, false, 0.5);
+}
+
+/**
+ * One detection pass: draws the crop region (optionally rotated 90° CW and/or
+ * zoomed to the center `zoom` fraction) into a ≤640px canvas, detects, and
+ * maps landmarks back into full-crop uv before building FaceData.
+ */
+async function detectAttempt(
+  bitmap: ImageBitmap,
+  state: EditState,
+  srcW: number,
+  srcH: number,
+  rotate90: boolean,
+  zoom: number,
+): Promise<FaceDetection> {
   const crop = clampCrop(state.crop);
   const cw = Math.max(1, Math.round(crop.w * srcW));
   const ch = Math.max(1, Math.round(crop.h * srcH));
-  const scale = Math.min(1, 640 / Math.max(cw, ch));
-  const dw = Math.max(32, Math.round(cw * scale));
-  const dh = Math.max(32, Math.round(ch * scale));
+  // Center zoom sub-rect (uv margins so zoom=1 is the identity mapping).
+  const margin = (1 - zoom) / 2;
+  const sx = Math.round((crop.x + crop.w * margin) * srcW);
+  const sy = Math.round((crop.y + crop.h * margin) * srcH);
+  const sw = Math.max(1, Math.round(crop.w * zoom * srcW));
+  const sh = Math.max(1, Math.round(crop.h * zoom * srcH));
+  const scale = Math.min(1, 640 / Math.max(sw, sh));
+  const dw = Math.max(32, Math.round(sw * scale));
+  const dh = Math.max(32, Math.round(sh * scale));
 
   const canvas = document.createElement('canvas');
-  canvas.width = dw;
-  canvas.height = dh;
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-  ctx.drawImage(
-    bitmap,
-    Math.round(crop.x * srcW),
-    Math.round(crop.y * srcH),
-    Math.round(crop.w * srcW),
-    Math.round(crop.h * srcH),
-    0,
-    0,
-    dw,
-    dh,
-  );
+  if (rotate90) {
+    canvas.width = dh;
+    canvas.height = dw;
+    ctx.translate(dh, 0);
+    ctx.rotate(Math.PI / 2);
+    ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, dw, dh);
+  } else {
+    canvas.width = dw;
+    canvas.height = dh;
+    ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, dw, dh);
+  }
 
   const result = await detectWithRetry(canvas);
   const lms: Landmark[] | undefined = result.faceLandmarks?.[0];
   if (!lms || lms.length === 0) return null;
 
-  // Landmarks are normalized to the detection canvas; normalize to crop uv
-  // (canvas is the full crop region, drawn 1:1 scaled).
-  const toCropUv = (i: number): [number, number] => [lms[i].x, lms[i].y];
+  // Landmarks are normalized to the detection canvas; map back into crop uv
+  // (undo the 90° CW canvas rotation, then the center zoom).
+  const toCropUv = (i: number): [number, number] => {
+    let u = lms[i].x;
+    let v = lms[i].y;
+    if (rotate90) {
+      const prevU = u;
+      u = v;
+      v = 1 - prevU;
+    }
+    return [crop.x + crop.w * (margin + u * zoom), crop.y + crop.h * (margin + v * zoom)];
+  };
   // Display px == crop px in magnitude (rotation/flips preserve length).
   const rot = state.rotation;
   const displayW = rot === 90 || rot === 270 ? ch : cw;
