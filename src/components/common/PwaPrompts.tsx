@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { registerSW } from 'virtual:pwa-register';
 import { useStore } from '../../state/store';
 
@@ -22,16 +22,14 @@ function isIosTab() {
  *  - Install banner via beforeinstallprompt (Android + desktop Chromium).
  *  - iOS Safari gets a one-time "Share → Add to Home Screen" hint instead
  *    (it fires no install event), dismissible via localStorage.
- *  - Update banner when a new service worker is waiting (registerType 'prompt').
+ *  - Service-worker updates self-apply (registerType 'autoUpdates') — no
+ *    banner needed.
  */
 export function PwaPrompts() {
   const glSupported = useStore((s) => s.glSupported);
   const [glDismissed, setGlDismissed] = useState(false);
   const [installEvent, setInstallEvent] = useState<Event | null>(null);
   const [iosHint, setIosHint] = useState(false);
-  const [updateReady, setUpdateReady] = useState(false);
-  const [updating, setUpdating] = useState(false);
-  const updateFn = useRef<(() => Promise<void>) | null>(null);
   const showGlBanner = !glSupported && !glDismissed;
 
   useEffect(() => {
@@ -46,15 +44,10 @@ export function PwaPrompts() {
   }, []);
 
   useEffect(() => {
-    // The returned fn applies the waiting worker (SKIP_WAITING + reload) —
-    // kept in a ref and invoked only from the Reload button.
-    updateFn.current = registerSW({
-      immediate: true,
-      onNeedRefresh: () => setUpdateReady(true),
-    });
+    registerSW({ immediate: true });
   }, []);
 
-  if (glSupported && !installEvent && !updateReady && !iosHint) return null;
+  if (glSupported && !installEvent && !iosHint) return null;
 
   const dismissIosHint = () => {
     setIosHint(false);
@@ -76,21 +69,6 @@ export function PwaPrompts() {
           </span>
           <button className="pwa-prompts__btn" onClick={() => setGlDismissed(true)}>
             Got it
-          </button>
-        </div>
-      )}
-      {updateReady && (
-        <div className="pwa-prompts__item">
-          <span>A new version is available.</span>
-          <button
-            className="pwa-prompts__btn"
-            onClick={() => {
-              setUpdating(true);
-              void updateFn.current?.();
-            }}
-            disabled={updating}
-          >
-            {updating ? 'Updating…' : 'Reload'}
           </button>
         </div>
       )}

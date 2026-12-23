@@ -1,17 +1,26 @@
 /// <reference types="vitest/config" />
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
 const base = process.env.VITE_BASE || '/';
+const pkgVersion = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
+  .version as string;
 
 export default defineConfig({
   base,
+  define: {
+    __APP_VERSION__: JSON.stringify(pkgVersion),
+  },
   plugins: [
     react(),
     VitePWA({
       strategies: 'generateSW',
-      registerType: 'prompt',
+      // Auto-activate new workers (skipWaiting + clientsClaim): banner-based
+      // updates left devices stuck on stale shells for extra reloads — bug
+      // reports kept arriving from clients running superseded code.
+      registerType: 'autoUpdates',
       injectRegister: 'auto',
       includeAssets: ['favicon.png', 'icons/apple-touch-icon.png'],
       manifest: {

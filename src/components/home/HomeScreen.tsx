@@ -103,6 +103,7 @@ export function HomeScreen() {
           Take a photo
         </button>
         <p className="home__note">Free · No watermark · Your photo never leaves your device</p>
+        <p className="home__version">v{__APP_VERSION__}</p>
       </div>
 
       {cameraOpen && <CameraSheet onClose={() => setCameraOpen(false)} />}
