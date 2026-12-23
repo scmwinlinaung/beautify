@@ -35,6 +35,16 @@ const MOUTH_L = 61;
 const MOUTH_R = 291;
 const UPPER_LIP_INNER = 13;
 const LOWER_LIP_INNER = 14;
+/** Outer-lip ring (upper chain + lower chain joined at the corners). */
+const LIP_RING = [
+  61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291, 375, 321, 405, 314, 17, 84, 181, 91, 146,
+];
+/** Brow ridges. */
+const BROW_L = [70, 63, 105, 66, 107];
+const BROW_R = [336, 296, 334, 293, 300];
+/** Blush anchor points. */
+const CHEEK_L = 50;
+const CHEEK_R = 280;
 /** Nose alae + wings + bridge for the nose-width reshape. */
 const NOSE_ALAE_L = 129;
 const NOSE_ALAE_R = 358;
@@ -56,6 +66,17 @@ export interface FaceData {
   /** Inner-lip gap (points 13/14, display uv) — teeth-zone bounds. */
   lipTop: [number, number];
   lipBottom: [number, number];
+  /** Outer-lip ring polygon (display uv) — lipstick zone. */
+  lipRing: [number, number][];
+  /** Brow ridge polylines (display uv) — brow darken zone. */
+  browL: [number, number][];
+  browR: [number, number][];
+  /** Blush anchors (display uv). */
+  cheekL: [number, number];
+  cheekR: [number, number];
+  /** Outer eye corners (display uv) — eye-tilt reshape. */
+  eyeOuterL: [number, number];
+  eyeOuterR: [number, number];
   /** Nose reshape points (alae + wings) with the bridge reference. */
   nosePts: { side: [number, number][]; bridge: [number, number]; spanPx: number };
   /** Mouth corners (display uv) — mouth-width reshape pushes them apart. */
@@ -283,6 +304,13 @@ async function detectAttempt(
     mouthR: map(MOUTH_R),
     lipTop: map(UPPER_LIP_INNER),
     lipBottom: map(LOWER_LIP_INNER),
+    lipRing: LIP_RING.map((i) => map(i)),
+    browL: BROW_L.map((i) => map(i)),
+    browR: BROW_R.map((i) => map(i)),
+    cheekL: map(CHEEK_L),
+    cheekR: map(CHEEK_R),
+    eyeOuterL: map(EYE_L_OUTER),
+    eyeOuterR: map(EYE_R_OUTER),
     nosePts: {
       side: [map(NOSE_ALAE_L), map(NOSE_ALAE_R), map(NOSE_WING_L), map(NOSE_WING_R)],
       bridge: map(NOSE_BRIDGE),
@@ -453,6 +481,35 @@ export function buildWarpParams(face: FaceData, retouch: RetouchState): WarpPara
     for (const center of [face.eyeA, face.eyeB]) {
       params.eyes.push({ center, scale: 1 + 0.22 * (retouch.eyeSize / 100), radius: r });
     }
+  }
+
+  if (retouch.smile > 0.001) {
+    // Lift the mouth corners (y up = negative in display space) so the lip
+    // line curves upward; the mouth center stays put.
+    const k = 0.3 * (retouch.smile / 100);
+    const radius = 0.45 * pxToSq(face.mouthWidthPx);
+    for (const p of face.mouthLine) push(toSq(p), [0, -k * pxToSq(face.mouthWidthPx)], radius);
+  }
+
+  if (retouch.eyeDist > 0.001) {
+    // Move the eye centers apart (or together when negative) along the
+    // eye-to-eye axis; positive = wider set.
+    const [a, b] = [toSq(face.eyeA), toSq(face.eyeB)];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const ux = (b[0] - a[0]) / len;
+    const uy = (b[1] - a[1]) / len;
+    const k = 0.18 * (retouch.eyeDist / 100) * pxToSq(face.eyeWidthPx);
+    const radius = 0.9 * pxToSq(face.eyeWidthPx);
+    push(a, [-ux * k, -uy * k], radius);
+    push(b, [ux * k, uy * k], radius);
+  }
+
+  if (retouch.eyeTilt > 0.001) {
+    // Cat-eye lift: raise the outer corners (y up = negative).
+    const k = 0.35 * (retouch.eyeTilt / 100);
+    const radius = 0.5 * pxToSq(face.eyeWidthPx);
+    push(toSq(face.eyeOuterL), [0, -k * pxToSq(face.eyeWidthPx)], radius);
+    push(toSq(face.eyeOuterR), [0, -k * pxToSq(face.eyeWidthPx)], radius);
   }
 
   return params;

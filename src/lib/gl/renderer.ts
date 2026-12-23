@@ -8,6 +8,7 @@ import {
   WARP_FIELD_FRAG,
   WARP_APPLY_FRAG,
   SKIN_FRAG,
+  MAKEUP_FRAG,
   COMPOSITE_FRAG,
   COPY_FRAG,
   FX_EXTRACT_FRAG,
@@ -17,6 +18,8 @@ import {
   getFilterUniforms,
   getCompositeUniforms,
   blurSigmaPx,
+  LIP_COLORS,
+  BLUSH_COLORS,
   type Uniforms,
 } from '../params';
 import type { EditState } from '../../state/types';
@@ -76,6 +79,8 @@ export class Renderer {
   private skinMaskSrc: TexImageSource | null = null;
   private detailMaskTex: WebGLTexture | null = null;
   private detailMaskSrc: TexImageSource | null = null;
+  private makeupMaskTex: WebGLTexture | null = null;
+  private makeupMaskSrc: TexImageSource | null = null;
   private segMaskTex: WebGLTexture | null = null;
   private segMaskData: { data: Float32Array; w: number; h: number } | null = null;
   private warpParams: WarpParams | null = null;
@@ -130,6 +135,7 @@ export class Renderer {
       warpField: new Program(g, QUAD_VERT, WARP_FIELD_FRAG),
       warpApply: new Program(g, QUAD_VERT, WARP_APPLY_FRAG),
       skin: new Program(g, QUAD_VERT, SKIN_FRAG),
+      makeup: new Program(g, QUAD_VERT, MAKEUP_FRAG),
       composite: new Program(g, QUAD_VERT, COMPOSITE_FRAG),
       copy: new Program(g, QUAD_VERT, COPY_FRAG),
       bright: new Program(g, QUAD_VERT, FX_EXTRACT_FRAG),
@@ -164,11 +170,13 @@ export class Renderer {
     this.sourceTex = null;
     this.skinMaskTex = null;
     this.detailMaskTex = null;
+    this.makeupMaskTex = null;
     this.segMaskTex = null;
     this.warpFieldFbo = null;
     if (this.sourceBitmap) this.setSource(this.sourceBitmap);
     if (this.skinMaskSrc) this.uploadSkinMask(this.skinMaskSrc);
     if (this.detailMaskSrc) this.uploadDetailMask(this.detailMaskSrc);
+    if (this.makeupMaskSrc) this.uploadMakeupMask(this.makeupMaskSrc);
     if (this.segMaskData) this.uploadSegMask(this.segMaskData.data, this.segMaskData.w, this.segMaskData.h);
     if (this.warpParams) this.updateWarpField(this.warpParams);
     this.requestRender();
@@ -231,6 +239,23 @@ export class Renderer {
     if (this.detailMaskTex) this.gl.deleteTexture(this.detailMaskTex);
     this.detailMaskTex = null;
     this.detailMaskSrc = null;
+    this.requestRender();
+  }
+
+  /** Lips (R) / blush (G) / brows (B) / eye-zone (A) mask for the makeup pass. */
+  uploadMakeupMask(src: TexImageSource) {
+    const g = this.gl;
+    this.makeupMaskSrc = src;
+    if (!this.makeupMaskTex) this.makeupMaskTex = this.makeTex();
+    g.bindTexture(g.TEXTURE_2D, this.makeupMaskTex);
+    g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, g.RGBA, g.UNSIGNED_BYTE, src);
+    this.requestRender();
+  }
+
+  clearMakeupMask() {
+    if (this.makeupMaskTex) this.gl.deleteTexture(this.makeupMaskTex);
+    this.makeupMaskTex = null;
+    this.makeupMaskSrc = null;
     this.requestRender();
   }
 
@@ -337,6 +362,10 @@ export class Renderer {
 
   get hasSkinMask(): boolean {
     return !!this.skinMaskTex;
+  }
+
+  get hasMakeupMask(): boolean {
+    return !!this.makeupMaskTex;
   }
 
   get hasSegMask(): boolean {
@@ -483,7 +512,19 @@ export class Renderer {
     }
 
     const rt = input.state.retouch;
-    if (this.hasWarpField && (rt.slim > 0 || rt.eyeSize > 0) && this.warpFieldFbo) {
+    const anyWarp =
+      rt.slim > 0 ||
+      rt.eyeSize > 0 ||
+      rt.jaw > 0 ||
+      rt.cheek > 0 ||
+      rt.chin > 0 ||
+      rt.nose > 0 ||
+      rt.mouthWidth > 0 ||
+      rt.forehead > 0 ||
+      rt.smile > 0 ||
+      rt.eyeDist > 0 ||
+      rt.eyeTilt > 0;
+    if (this.hasWarpField && anyWarp && this.warpFieldFbo) {
       const fC = fs.get(g, 'C', w, h);
       this.drawPass(
         this.progs.warpApply,
@@ -498,13 +539,25 @@ export class Renderer {
       );
       cur = fC.tex;
     }
-    if (this.hasSkinMask && (rt.smoothing > 0 || rt.faceBrightness > 0 || rt.teeth > 0 || rt.darkCircle > 0) && this.skinMaskTex) {
+    if (
+      this.hasSkinMask &&
+      (rt.smoothing > 0 ||
+        rt.faceBrightness > 0 ||
+        rt.teeth > 0 ||
+        rt.darkCircle > 0 ||
+        rt.skinTone !== 0 ||
+        rt.matte > 0) &&
+      this.skinMaskTex
+    ) {
       const hw = Math.max(1, Math.round(w / 2));
       const hh = Math.max(1, Math.round(h / 2));
       // Sigma in half-res texels, split across iterations so each pass stays
       // within the 5-tap kernel's valid range (a single pass ghosts at high
-      // smoothing). Same sigma-split pattern as the bokeh path below.
-      const sigmaTex = blurSigmaPx(rt.smoothing / 100, w, h) * (hw / w);
+      // smoothing). Same sigma-split pattern as the bokeh path below. Matte
+      // needs a real blur even at smoothing 0 — u_blur is the de-shine
+      // midtone reference.
+      const sigma01 = Math.max(rt.smoothing / 100, rt.matte > 0 ? 0.6 : 0);
+      const sigmaTex = blurSigmaPx(sigma01, w, h) * (hw / w);
       const iter = Math.max(1, Math.min(4, Math.ceil((sigmaTex / 2) ** 2)));
       const sigmaPer = sigmaTex / Math.sqrt(iter);
       let blurred = cur;
@@ -532,8 +585,39 @@ export class Renderer {
         u_bright: rt.faceBrightness / 100,
         u_teeth: rt.teeth / 100,
         u_dark: rt.darkCircle / 100,
+        u_tone: rt.skinTone / 100,
+        u_matte: rt.matte / 100,
       });
       cur = fD.tex;
+    }
+
+    // Makeup (lips/blush/brows) + eye brighten — after skin so it lands on
+    // the smoothed, warped face.
+    if (this.hasMakeupMask && this.makeupMaskTex) {
+      const anyMakeup =
+        rt.lip > 0 || rt.blush > 0 || rt.brow > 0 || rt.eyeBright > 0;
+      if (anyMakeup) {
+        const fM = fs.get(g, 'M', w, h);
+        this.drawPass(
+          this.progs.makeup,
+          fM,
+          w,
+          h,
+          [
+            ['u_tex', cur],
+            ['u_mask', this.makeupMaskTex],
+          ],
+          {
+            u_lip: rt.lip / 100,
+            u_lipColor: LIP_COLORS[Math.min(rt.lipColor, LIP_COLORS.length - 1)],
+            u_blush: rt.blush / 100,
+            u_blushColor: BLUSH_COLORS[Math.min(rt.blushColor, BLUSH_COLORS.length - 1)],
+            u_brow: rt.brow / 100,
+            u_eye: rt.eyeBright / 100,
+          },
+        );
+        cur = fM.tex;
+      }
     }
 
     const maskTex = this.hasSegMask && this.segMaskTex ? this.segMaskTex : this.blackTex;

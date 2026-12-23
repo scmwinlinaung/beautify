@@ -93,3 +93,27 @@ export function getCompositeUniforms(
     u_bloomAmt: (effect?.bloom ?? 0) * 0.85 * fxT,
   };
 }
+
+/** Lipstick preset palette (sRGB 0..1), indexes into `retouch.lipColor`. */
+export const LIP_COLORS: [number, number, number][] = [
+  [0.84, 0.35, 0.42], // rose
+  [0.79, 0.54, 0.46], // nude
+  [0.9, 0.4, 0.36], // coral
+  [0.79, 0.19, 0.25], // red
+  [0.9, 0.48, 0.61], // pink
+  [0.66, 0.42, 0.54], // mauve
+  [0.56, 0.23, 0.34], // berry
+  [0.64, 0.32, 0.26], // brick
+];
+
+/** Blush preset palette (sRGB 0..1), indexes into `retouch.blushColor`. */
+export const BLUSH_COLORS: [number, number, number][] = [
+  [0.91, 0.6, 0.64], // soft rose
+  [0.94, 0.66, 0.54], // peach
+  [0.93, 0.63, 0.75], // pink
+  [0.93, 0.6, 0.52], // coral
+  [0.78, 0.58, 0.68], // mauve
+  [0.84, 0.63, 0.52], // tan
+  [0.76, 0.51, 0.63], // berry
+  [0.72, 0.49, 0.59], // plum
+];

@@ -17,6 +17,8 @@ uniform float u_smooth;
 uniform float u_bright;
 uniform float u_teeth;
 uniform float u_dark;
+uniform float u_tone;
+uniform float u_matte;
 
 void main() {
   vec3 o = texture(u_sharp, vUv).rgb;
@@ -48,6 +50,33 @@ void main() {
   float knee = 1.0 - smoothstep(0.55, 0.95, yc);
   c *= 1.0 + br * knee;
   c += br * 0.2 * knee * (1.0 - yc);
+
+  // Skin tone: signed — positive whitens (highlight-safe lift + slight
+  // desaturation), negative tans (darkens + gentle warm shift).
+  if (abs(u_tone) > 0.001) {
+    float tone = u_tone * m;
+    if (tone > 0.0) {
+      c *= 1.0 + tone * 0.14 * (1.0 - smoothstep(0.6, 0.95, yc));
+      c = mix(c, vec3(luma(c)), tone * 0.15);
+    } else {
+      float t = -tone;
+      c *= 1.0 - t * 0.12;
+      c.r += t * 0.035 * (1.0 - yc);
+      c.b -= t * 0.035 * (1.0 - yc);
+    }
+  }
+
+  // Matte: de-shine — take the hue from the local average (u_blur has the
+  // specular averaged into the surrounding skin; the renderer guarantees a
+  // minimum sigma when matte is active), then roll its brightness partway
+  // back toward the midtone so the spot blends in without going green.
+  if (u_matte > 0.001) {
+    float shine = smoothstep(0.6, 0.92, yc) * u_matte * m;
+    vec3 deShine = mix(c, b, 0.85);
+    float lTarget = mix(luma(c), 0.62 + (luma(c) - 0.62) * 0.45, shine);
+    deShine *= lTarget / max(luma(deShine), 1e-3);
+    c = mix(c, deShine, shine * 0.9);
+  }
 
   // Teeth whitening: pull yellow toward neutral and lift shadowed teeth.
   if (u_teeth > 0.001 && d.r > 0.001) {

@@ -2,7 +2,12 @@ import { useEffect } from 'react';
 import { useStore } from '../state/store';
 import { rendererRef } from './useEditorRenderer';
 import { detectFaceData, buildWarpParams } from '../lib/face/landmarks';
-import { renderSkinMask, renderDetailMask, refineSkinMask } from '../lib/face/skinMask';
+import {
+  renderSkinMask,
+  renderDetailMask,
+  renderMakeupMask,
+  refineSkinMask,
+} from '../lib/face/skinMask';
 import { faceDataRef } from '../lib/face/faceData';
 
 const DETECT_DEBOUNCE_MS = 300;
@@ -58,6 +63,7 @@ export function useFaceData() {
           if (face) {
             r.uploadSkinMask(renderSkinMask(face));
             r.uploadDetailMask(renderDetailMask(face));
+            r.uploadMakeupMask(renderMakeupMask(face));
             r.updateWarpField(buildWarpParams(face, useStore.getState().state.retouch));
             // Upgrade the geometric mask with the open-source multiclass
             // skin model (Apache-2.0, self-hosted) — one async run per
@@ -77,6 +83,7 @@ export function useFaceData() {
           } else {
             r.clearSkinMask();
             r.clearDetailMask();
+            r.clearMakeupMask();
             r.updateWarpField(null);
           }
           r.requestRender();

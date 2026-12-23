@@ -1,18 +1,20 @@
 import { useState } from 'react';
 import { useStore } from '../../state/store';
 import { Slider } from '../editor/Slider';
-import type { RetouchState } from '../../state/types';
+import { AUTO_ENHANCE, NEUTRAL_RETOUCH, type RetouchState } from '../../state/types';
+import { LIP_COLORS, BLUSH_COLORS } from '../../lib/params';
 import { hapticTick } from '../../lib/haptics';
 
-type Tab = 'face' | 'details' | 'skin';
+type Tab = 'face' | 'details' | 'skin' | 'makeup';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'face', label: 'Face' },
   { id: 'details', label: 'Details' },
   { id: 'skin', label: 'Skin' },
+  { id: 'makeup', label: 'Makeup' },
 ];
 
-const SLIDERS: Record<Tab, { key: keyof RetouchState; label: string }[]> = {
+const SLIDERS: Partial<Record<Tab, { key: keyof RetouchState; label: string; min?: number }[]>> = {
   face: [
     { key: 'slim', label: 'Slim' },
     { key: 'jaw', label: 'Jaw' },
@@ -21,17 +23,26 @@ const SLIDERS: Record<Tab, { key: keyof RetouchState; label: string }[]> = {
     { key: 'forehead', label: 'Forehead' },
     { key: 'nose', label: 'Nose width' },
     { key: 'mouthWidth', label: 'Mouth width' },
+    { key: 'smile', label: 'Smile' },
+    { key: 'eyeDist', label: 'Eye distance' },
+    { key: 'eyeTilt', label: 'Eye tilt' },
   ],
   details: [
     { key: 'eyeSize', label: 'Eye size' },
+    { key: 'eyeBright', label: 'Eye bright' },
     { key: 'teeth', label: 'Teeth whiten' },
     { key: 'darkCircle', label: 'Dark circles' },
   ],
   skin: [
     { key: 'smoothing', label: 'Smoothing' },
     { key: 'faceBrightness', label: 'Face brightness' },
+    { key: 'skinTone', label: 'Skin tone', min: -100 },
+    { key: 'matte', label: 'Matte' },
   ],
 };
+
+const css = ([r, g, b]: [number, number, number]) =>
+  `rgb(${Math.round(r * 255)}, ${Math.round(g * 255)}, ${Math.round(b * 255)})`;
 
 export function RetouchTool() {
   const faceModel = useStore((s) => s.faceModel);
@@ -40,6 +51,7 @@ export function RetouchTool() {
   const retryFaceDetection = useStore((s) => s.retryFaceDetection);
   const retouch = useStore((s) => s.state.retouch);
   const setEditDirect = useStore((s) => s.setEditDirect);
+  const applyEdit = useStore((s) => s.applyEdit);
   const beginEdit = useStore((s) => s.beginEdit);
   const endEdit = useStore((s) => s.endEdit);
   const [tab, setTab] = useState<Tab>('face');
@@ -146,8 +158,47 @@ export function RetouchTool() {
     );
   }
 
+  const swatchRow = (key: 'lipColor' | 'blushColor', colors: [number, number, number][]) => (
+    <div className="swatch-row" role="radiogroup">
+      {colors.map((c, i) => (
+        <button
+          key={i}
+          role="radio"
+          aria-checked={retouch[key] === i}
+          aria-label={`Color ${i + 1}`}
+          className={`swatch${retouch[key] === i ? ' is-active' : ''}`}
+          style={{ background: css(c) }}
+          onClick={() => {
+            hapticTick();
+            setRetouch(key)(i);
+          }}
+        />
+      ))}
+    </div>
+  );
+
   return (
     <div className="retouch-tool">
+      <div className="retouch-tool__presets">
+        <button
+          className="retouch-tool__auto"
+          onClick={() => {
+            hapticTick();
+            applyEdit((st) => ({ ...st, retouch: { ...st.retouch, ...AUTO_ENHANCE } }));
+          }}
+        >
+          ✨ Auto enhance
+        </button>
+        <button
+          className="retouch-tool__reset"
+          onClick={() => {
+            hapticTick();
+            applyEdit((st) => ({ ...st, retouch: { ...NEUTRAL_RETOUCH } }));
+          }}
+        >
+          Reset
+        </button>
+      </div>
       <div className="retouch-tool__tabs">
         {TABS.map((t) => (
           <button
@@ -162,18 +213,55 @@ export function RetouchTool() {
           </button>
         ))}
       </div>
-      {SLIDERS[tab].map((s) => (
-        <Slider
-          key={s.key}
-          label={s.label}
-          min={0}
-          max={100}
-          value={retouch[s.key]}
-          onChange={setRetouch(s.key)}
-          onGestureStart={beginEdit}
-          onGestureEnd={endEdit}
-        />
-      ))}
+      {tab === 'makeup' ? (
+        <>
+          <div className="retouch-tool__section">Lipstick</div>
+          {swatchRow('lipColor', LIP_COLORS)}
+          <Slider
+            label="Lipstick"
+            min={0}
+            max={100}
+            value={retouch.lip}
+            onChange={setRetouch('lip')}
+            onGestureStart={beginEdit}
+            onGestureEnd={endEdit}
+          />
+          <div className="retouch-tool__section">Blush</div>
+          {swatchRow('blushColor', BLUSH_COLORS)}
+          <Slider
+            label="Blush"
+            min={0}
+            max={100}
+            value={retouch.blush}
+            onChange={setRetouch('blush')}
+            onGestureStart={beginEdit}
+            onGestureEnd={endEdit}
+          />
+          <div className="retouch-tool__section">Brows</div>
+          <Slider
+            label="Brow darken"
+            min={0}
+            max={100}
+            value={retouch.brow}
+            onChange={setRetouch('brow')}
+            onGestureStart={beginEdit}
+            onGestureEnd={endEdit}
+          />
+        </>
+      ) : (
+        SLIDERS[tab]!.map((s) => (
+          <Slider
+            key={s.key}
+            label={s.label}
+            min={s.min ?? 0}
+            max={100}
+            value={retouch[s.key]}
+            onChange={setRetouch(s.key)}
+            onGestureStart={beginEdit}
+            onGestureEnd={endEdit}
+          />
+        ))
+      )}
     </div>
   );
 }

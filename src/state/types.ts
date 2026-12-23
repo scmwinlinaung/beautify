@@ -45,9 +45,26 @@ export interface RetouchState {
   nose: number;
   mouthWidth: number;
   forehead: number;
+  smile: number;
+  /** Positive = wider-set eyes. */
+  eyeDist: number;
+  /** Positive = lifted outer corners. */
+  eyeTilt: number;
+  /** Skin tone: negative tans, positive whitens. */
+  skinTone: number;
+  /** Specular-shine reduction. */
+  matte: number;
   /** Detail fixes */
   teeth: number;
   darkCircle: number;
+  eyeBright: number;
+  /** Makeup intensities 0..100. */
+  lip: number;
+  blush: number;
+  brow: number;
+  /** Palette indexes into the preset color rows (0..7). */
+  lipColor: number;
+  blushColor: number;
 }
 
 export interface CutoutState {
@@ -94,8 +111,41 @@ export const NEUTRAL_RETOUCH: RetouchState = {
   nose: 0,
   mouthWidth: 0,
   forehead: 0,
+  smile: 0,
+  eyeDist: 0,
+  eyeTilt: 0,
+  skinTone: 0,
+  matte: 0,
   teeth: 0,
   darkCircle: 0,
+  eyeBright: 0,
+  lip: 0,
+  blush: 0,
+  brow: 0,
+  lipColor: 0,
+  blushColor: 0,
+};
+
+/**
+ * One-tap natural look for beginners — gentle skin cleanup, a touch of light
+ * and subtle makeup. Applied via applyEdit so one undo takes it all back.
+ */
+export const AUTO_ENHANCE: RetouchState = {
+  ...NEUTRAL_RETOUCH,
+  smoothing: 40,
+  faceBrightness: 12,
+  skinTone: 10,
+  matte: 12,
+  teeth: 18,
+  darkCircle: 12,
+  eyeBright: 18,
+  slim: 12,
+  eyeSize: 8,
+  lip: 22,
+  lipColor: 0,
+  blush: 18,
+  blushColor: 0,
+  brow: 10,
 };
 
 export const DEFAULT_EDIT_STATE: EditState = {

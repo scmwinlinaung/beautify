@@ -22,6 +22,38 @@ function makeFace(): FaceData {
     mouthR: [0.57, 0.65],
     lipTop: [0.5, 0.64],
     lipBottom: [0.5, 0.66],
+    lipRing: [
+      [0.43, 0.65],
+      [0.45, 0.63],
+      [0.48, 0.625],
+      [0.5, 0.63],
+      [0.52, 0.625],
+      [0.55, 0.63],
+      [0.57, 0.65],
+      [0.55, 0.675],
+      [0.52, 0.685],
+      [0.5, 0.69],
+      [0.48, 0.685],
+      [0.45, 0.675],
+    ],
+    browL: [
+      [0.38, 0.37],
+      [0.4, 0.358],
+      [0.42, 0.355],
+      [0.44, 0.36],
+      [0.455, 0.37],
+    ],
+    browR: [
+      [0.545, 0.37],
+      [0.56, 0.36],
+      [0.58, 0.355],
+      [0.6, 0.358],
+      [0.62, 0.37],
+    ],
+    cheekL: [0.38, 0.52],
+    cheekR: [0.62, 0.52],
+    eyeOuterL: [0.385, 0.42],
+    eyeOuterR: [0.615, 0.42],
     nosePts: {
       side: [
         [0.44, 0.55],
@@ -98,9 +130,24 @@ describe('buildWarpParams double chin', () => {
         nose: 100,
         mouthWidth: 100,
         eyeSize: 100,
+        smile: 100,
+        eyeDist: 100,
+        eyeTilt: 100,
       }),
     );
     expect(ctrl.length).toBeLessThanOrEqual(MAX_CTRL);
+    // Smile and eye-tilt lift upward (negative y in display space).
+    const smileCtrl = buildWarpParams(face, retouch({ smile: 100 })).ctrl;
+    expect(smileCtrl).toHaveLength(2);
+    for (const c of smileCtrl) expect(c.delta[1]).toBeLessThan(0);
+    const tiltCtrl = buildWarpParams(face, retouch({ eyeTilt: 100 })).ctrl;
+    expect(tiltCtrl).toHaveLength(2);
+    for (const c of tiltCtrl) expect(c.delta[1]).toBeLessThan(0);
+    // Eye distance spreads the eyes: left eye moves left, right eye right.
+    const distCtrl = buildWarpParams(face, retouch({ eyeDist: 100 })).ctrl;
+    expect(distCtrl).toHaveLength(2);
+    expect(distCtrl[0].delta[0]).toBeLessThan(0);
+    expect(distCtrl[1].delta[0]).toBeGreaterThan(0);
   });
 
   it('smooths moved/unmoved alternation on the contour ring (no scalloping)', () => {
